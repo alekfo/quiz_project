@@ -179,6 +179,8 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+QUESTION_MEDIA_ROOT = BASE_DIR / 'private_media' / 'questions'
+QUESTION_MEDIA_USE_NGINX = os.environ.get("QUESTION_MEDIA_USE_NGINX", "0") == "1"
 
 LOGIN_URL = '/users/login/'
 LOGIN_REDIRECT_URL = '/quizzes/menu/'

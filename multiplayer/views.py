@@ -543,6 +543,7 @@ def room_start(request: HttpRequest, code: str):
                 mode="multiplayer",
                 created_by=user,
                 current_question=current_round.questions.first(),
+                current_question_assigned_at=timezone.now(),
                 room=room,
                 series_run=current_series_run
             )

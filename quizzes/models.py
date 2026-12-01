@@ -5,6 +5,21 @@ from django.conf import settings
 from django.db.models import OuterRef, Exists
 from django.apps import apps
 
+from .storage import QuestionMediaStorage, question_media_upload_to
+
+class DailyMediaUpload(models.Model):
+    """Хранит суммарный объём сохранённых вложений автора за календарный день."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    day = models.DateField()
+    bytes_uploaded = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "day"], name="unique_daily_media_upload"),
+        ]
+
+
 class Category(models.Model):
     """Категория квиза (история, наука, спорт...) - плоский справочник, без иерархии."""
     title = models.CharField(max_length=50)
@@ -174,10 +189,24 @@ class Question(models.Model):
     class Meta:
         ordering = ['order']
 
+    class MediaKind(models.TextChoices):
+        """Тип вложения, по которому выбирается способ показа в игре."""
+
+        IMAGE = "image", "Фото"
+        AUDIO = "audio", "Аудио"
+        VIDEO = "video", "Видео"
+
     quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name='questions')
     text = models.TextField()
     order = models.PositiveIntegerField(default=0)
     fact = models.TextField(blank=True)
+    media = models.FileField(
+        storage=QuestionMediaStorage,
+        upload_to=question_media_upload_to,
+        blank=True,
+    )
+    media_kind = models.CharField(max_length=5, choices=MediaKind, blank=True)
+    media_duration_ms = models.PositiveIntegerField(null=True, blank=True)
 
     def __str__(self):
         return self.text[:50]

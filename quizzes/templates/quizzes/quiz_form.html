@@ -34,7 +34,7 @@
         </div>
     </div>
 
-    <form method="POST" class="quiz-form">
+    <form method="POST" enctype="multipart/form-data" class="quiz-form">
         {% csrf_token  %}
         {% if form.non_field_errors %}
             <div role="alert">{{ form.non_field_errors }}</div>
