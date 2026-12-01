@@ -4,6 +4,7 @@ from django.shortcuts import render
 from django.http import HttpResponse, HttpRequest, HttpResponseRedirect
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.db import transaction
 from django.contrib import messages
@@ -11,9 +12,13 @@ from django.db.models import Count, Max
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.views.decorators.http import require_safe
 
-from .models import Quiz, AnswerOption, QuizSeries
+from .models import Quiz, AnswerOption, QuizSeries, Question
 from .forms import QuizForm, QuestionFormSet, QuizFormWithSeriesId, QuizSeriesUpdateForm
+from .media_cleanup import schedule_media_cleanup
+from .media_delivery import question_media_response
+from .media_quota import charge_media_upload
 from gameplay.services import is_room_player
 from multiplayer.models import Room
 from social.services import get_like_context, get_save_context
@@ -178,6 +183,29 @@ class QuizListView(LoginRequiredMixin, ListView):
         ])
         return context
 
+def _check_media_upload_quota(request, form, question_formset):
+    """Считает новые файлы валидного формсета и добавляет ошибку при превышении квоты."""
+    upload_bytes = sum(
+        question_form.cleaned_data["media"].size
+        for question_form in question_formset.forms
+        if question_form.cleaned_data.get("media") and not question_form.cleaned_data.get("DELETE")
+    )
+    user = request.user
+    try:
+        reached_warning = charge_media_upload(user, upload_bytes)
+    except ValidationError as exc:
+        form.add_error(None, exc)
+        return False
+
+    if reached_warning:
+        transaction.on_commit(lambda: messages.warning(
+            request,
+            f"За сегодня вы загрузили {user.media_upload_warning_mb} МБ медиа или больше. "
+            f"Ваш суточный лимит — {user.media_upload_daily_limit_mb} МБ.",
+        ))
+    return True
+
+
 class QuizCreateView(LoginRequiredMixin, CreateView):
     """
     Одна вьюха на два сценария - создаётся объект model=Quiz (раунд) в обоих
@@ -214,7 +242,7 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
         """
         self.object = None
         form = self.get_form()
-        question_formset = QuestionFormSet(request.POST)
+        question_formset = QuestionFormSet(request.POST, request.FILES)
         if form.is_valid() and question_formset.is_valid():
             return self.forms_valid(form, question_formset)
         return self.forms_invalid(form, question_formset)
@@ -235,6 +263,9 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
         round_order = series.rounds.count() - минимальный способ пронумеровать
         раунд следующим по порядку без отдельного поля-счётчика на QuizSeries.
         """
+        if not _check_media_upload_quota(self.request, form, question_formset):
+            return self.forms_invalid(form, question_formset)
+
         #получаем или создаем series
         series_id = self.kwargs.get("series_id", None)
         if series_id:
@@ -392,6 +423,14 @@ class QuizSeriesUpdateView(LoginRequiredMixin, UpdateView):
         return reverse("quizzes:quizzes_preview", kwargs={"pk": self.object.pk})
 
 
+@login_required
+@require_safe
+def author_question_media(request, pk):
+    """Отдаёт вложение вопроса автору раунда для просмотра в редакторе."""
+    question = get_object_or_404(Question, pk=pk, quiz__user=request.user)
+    return question_media_response(question)
+
+
 class RoundUpdateView(LoginRequiredMixin, UpdateView):
     """Редактирование одного раунда (Quiz). series/round_order не входят
     в QuizForm.Meta.fields, поэтому form.save() их не трогает - раунд остаётся
@@ -433,7 +472,7 @@ class RoundUpdateView(LoginRequiredMixin, UpdateView):
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
         form = self.get_form()
-        question_formset = QuestionFormSet(request.POST, instance=self.object)
+        question_formset = QuestionFormSet(request.POST, request.FILES, instance=self.object)
         if form.is_valid() and question_formset.is_valid():
             return self.forms_valid(form, question_formset)
         return self.forms_invalid(form, question_formset)
@@ -451,6 +490,29 @@ class RoundUpdateView(LoginRequiredMixin, UpdateView):
             ensure_round_editable(locked_quiz)
         except ValidationError as exc:
             form.add_error(None, exc)
+            return self.forms_invalid(form, question_formset)
+
+        # Формсет проверялся до блокировки раунда. Берём актуальное вложение
+        # для вопросов, где пользователь менял только другие поля.
+        current_questions = locked_quiz.questions.in_bulk()
+        for question_form in question_formset.initial_forms:
+            if not question_form.has_changed():
+                continue
+            current = current_questions.get(question_form.instance.pk)
+            if current is None:
+                question_form.add_error(None, "Вопрос был удалён. Обновите страницу.")
+                return self.forms_invalid(form, question_formset)
+            if question_form.cleaned_data.get("DELETE"):
+                question_form.instance.media = current.media.name
+                continue
+            if question_form.cleaned_data.get("media") or question_form.cleaned_data.get("remove_media"):
+                schedule_media_cleanup(current.media.name, using=locked_quiz._state.db)
+            else:
+                question_form.instance.media = current.media.name
+                question_form.instance.media_kind = current.media_kind
+                question_form.instance.media_duration_ms = current.media_duration_ms
+
+        if not _check_media_upload_quota(self.request, form, question_formset):
             return self.forms_invalid(form, question_formset)
 
         # сохраняем измененный Quiz

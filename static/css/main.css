@@ -2429,6 +2429,22 @@ a.tab {
     counter-increment: question-form;
 }
 
+.question-media-preview {
+    margin-block: var(--space-3);
+}
+
+.question-media-preview img,
+.question-media-preview video {
+    display: block;
+    max-width: 100%;
+    max-height: 10rem;
+    object-fit: contain;
+}
+
+.question-media-preview audio {
+    max-width: 100%;
+}
+
 /* текст вопроса и факт - короткие: стандартные 10 строк растягивают карточку на два экрана */
 .question-form textarea {
     height: calc(var(--space-7) * 2);
@@ -2698,6 +2714,34 @@ html:not(.js) #add-question-btn {
     font-size: var(--font-xl);
     line-height: 1.3;
     overflow-wrap: anywhere;
+}
+
+.play-media {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.play-media img,
+.play-media video {
+    display: block;
+    justify-self: center;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.play-media img {
+    max-height: min(45vh, 30rem);
+}
+
+.play-media video {
+    width: 100%;
+    max-height: min(60vh, 36rem);
+}
+
+.play-media audio {
+    max-width: 100%;
 }
 
 /* варианты ответа - карточки вокруг радиокнопок; на телефоне столбиком, с 640px - 2×2 */

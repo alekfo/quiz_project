@@ -1,8 +1,9 @@
 import logging
+from datetime import timedelta
 
 from django.db.models import Count
 from django.shortcuts import render, redirect, reverse
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpRequest, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.db import transaction, IntegrityError
 from django.utils import timezone
@@ -12,13 +13,25 @@ from django.db.models import F, Q
 from django.contrib.auth.decorators import login_required
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
-from django.views.decorators.http import require_POST, require_http_methods
+from django.views.decorators.http import require_POST, require_http_methods, require_safe
 from django.contrib.auth import get_user_model
 
 from .models import GameSession, GameParticipant, GameAnswer, SeriesRun
-from quizzes.models import AnswerOption, QuizSeries, Quiz
+from quizzes.media_delivery import question_media_response
+from quizzes.models import AnswerOption, Question, QuizSeries, Quiz
 from multiplayer.views import _notify_room
-from .services import get_series_progress, get_answer_stats, get_role, is_room_player
+from .services import (
+    MEDIA_WARNING_SECONDS,
+    expire_media_answers,
+    get_answer_opens_at,
+    get_answer_stats,
+    get_media_load_deadline,
+    get_media_room_controls,
+    get_media_state,
+    get_role,
+    get_series_progress,
+    is_room_player,
+)
 from quiz_statistics.services import (
     complete_round,
     finalize_round_participation,
@@ -102,7 +115,10 @@ def _update_gameAnswer(answer_pk, opt: AnswerOption, session:GameSession, reques
     answered_at = timezone.now()
 
     #вычисляем время, затраченное на вопрос для дальнейшего определения is_skipped и points_awarded
-    elapsed = (answered_at - answ.shown_at).total_seconds()
+    opens_at = get_answer_opens_at(answ, has_media=bool(session.current_question.media))
+    if opens_at is None or answered_at < opens_at:
+        raise PermissionDenied("Время для ответа ещё не началось.")
+    elapsed = (answered_at - opens_at).total_seconds()
 
     #определяем наличие таймаута
     timed_out = elapsed > time_limit_seconds
@@ -231,6 +247,21 @@ def _advance_series_run(series_run: SeriesRun, completed_round_order: int) -> Se
         return series_run
 
 
+def _record_expired_media_answers(session: GameSession):
+    """Записывает нулевой рейтинг за новые пропуски и уведомляет комнату после коммита."""
+    expired = expire_media_answers(session, timezone.now())
+    limit = session.quiz.time_limit_seconds
+    for answer in expired:
+        record_answer_rating(
+            answer,
+            elapsed_seconds=0 if answer.media_failed else limit,
+            time_limit_seconds=limit,
+            timed_out=not answer.media_failed,
+        )
+    if expired:
+        transaction.on_commit(lambda: _notify_session(session))
+
+
 def _play_multiplayer_or_solo(request: HttpRequest, session: GameSession, participant: GameParticipant, role: str):
 
     # проверяем для mode=multiplayer, завершена ли для всех сессия
@@ -242,6 +273,8 @@ def _play_multiplayer_or_solo(request: HttpRequest, session: GameSession, partic
             return  redirect("gameplay:result", pk=session.pk)
 
     answer_rating = None
+    if session.current_question.media:
+        _record_expired_media_answers(session)
 
     if role == "player":
         current_answer, _ = GameAnswer.objects.get_or_create(
@@ -251,10 +284,14 @@ def _play_multiplayer_or_solo(request: HttpRequest, session: GameSession, partic
 
         already_answered = bool(current_answer and (current_answer.answered_at or current_answer.is_skipped))
 
-        elapsed = (timezone.now() - current_answer.shown_at).total_seconds()
-        # max(0, ...) - если игрок провозился дольше лимита, time_limit_seconds - elapsed
-        # уйдёт в минус; на экране должно быть "0", а не отрицательное число
-        remaining_seconds = max(0, int(session.quiz.time_limit_seconds - elapsed))
+        opens_at = get_answer_opens_at(
+            current_answer, has_media=bool(session.current_question.media)
+        )
+        now = timezone.now()
+        remaining_seconds = None
+        if opens_at is not None and opens_at <= now:
+            elapsed = (now - opens_at).total_seconds()
+            remaining_seconds = max(0, int(session.quiz.time_limit_seconds - elapsed))
 
         points_gained = current_answer.points_awarded if current_answer.is_correct else 0
 
@@ -331,6 +368,30 @@ def _play_multiplayer_or_solo(request: HttpRequest, session: GameSession, partic
     # из функции get_answer_stats
     answer_context = get_answer_stats(session)
     context.update(answer_context)
+
+    question = session.current_question
+    media_state = get_media_state(session, current_answer, now) if question.media and role == "player" else None
+    context["media_state"] = media_state
+    context["question_options"] = (
+        question.options.all()
+        if media_state is None or media_state["phase"] in {"answer", "finished"}
+        else ()
+    )
+    if question.media:
+        media_args = [session.pk, question.pk]
+        context["question_media"] = {
+            "kind": question.media_kind,
+            "duration_ms": question.media_duration_ms,
+            "url": reverse("gameplay:session_question_media", args=media_args),
+            "start_url": reverse("gameplay:start_question_media", args=media_args),
+        }
+        if session.mode == "multiplayer":
+            controls = get_media_room_controls(
+                session,
+                is_host=session.room.host_id == request.user.pk,
+                all_answered=answer_context["all_answered"],
+            )
+            context.update(controls)
 
     return render(request, "gameplay/play.html", context=context)
 
@@ -466,7 +527,8 @@ def solo_room(request: HttpRequest, pk: int):
                         mode="solo",
                         created_by=user,
                         series_run=series_run,
-                        current_question=curr_quiz.questions.first()
+                        current_question=curr_quiz.questions.first(),
+                        current_question_assigned_at=timezone.now(),
                     )
             except IntegrityError:
                 session = get_object_or_404 (
@@ -618,6 +680,72 @@ def play(request: HttpRequest, pk: int):
         return _play_multiplayer_or_solo(request, session, participant, role)
 
 @login_required
+@require_safe
+def session_question_media(request, pk, question_pk):
+    """Отдаёт медиа текущего вопроса игроку или ведущему активной сессии."""
+    session = get_object_or_404(
+        GameSession.objects.select_related("room", "current_question"),
+        pk=pk,
+        status="in_progress",
+        current_question_id=question_pk,
+    )
+    role, _ = get_role(session, request.user.pk)
+    if role == "undefined":
+        raise PermissionDenied
+    return question_media_response(session.current_question)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def start_question_media(request, pk, question_pk):
+    """Один раз фиксирует готовность фото или начало показа клипа у игрока."""
+    User.objects.select_for_update().get(pk=request.user.pk)
+    session = get_object_or_404(
+        GameSession.objects.select_related("current_question").select_for_update(of=("self",)),
+        pk=pk,
+        status="in_progress",
+        current_question_id=question_pk,
+    )
+    participant = get_object_or_404(GameParticipant, session=session, user=request.user)
+    if RoundParticipation.objects.filter(
+        original_participant_id=participant.pk, status="abandoned"
+    ).exists():
+        raise PermissionDenied
+
+    question = session.current_question
+    is_photo = question.media_kind == Question.MediaKind.IMAGE
+    is_clip = question.media_kind in {Question.MediaKind.AUDIO, Question.MediaKind.VIDEO}
+    if not question.media or not (is_photo or (is_clip and question.media_duration_ms)):
+        return JsonResponse({"error": "media_unavailable"}, status=409)
+
+    answer = get_object_or_404(GameAnswer, participant=participant, question=question)
+    if answer.answered_at or answer.is_skipped:
+        return JsonResponse({"error": "question_closed"}, status=409)
+
+    now = timezone.now()
+    if answer.media_answer_opens_at is None:
+        if now >= get_media_load_deadline(session, answer):
+            return JsonResponse({"error": "media_deadline_passed"}, status=409)
+        if is_clip and now < answer.shown_at + timedelta(seconds=MEDIA_WARNING_SECONDS):
+            return JsonResponse({"error": "media_warning_active"}, status=409)
+        answer.media_started_at = now if is_clip else None
+        answer.media_answer_opens_at = now + timedelta(
+            milliseconds=question.media_duration_ms if is_clip else 0
+        )
+        answer.save(update_fields=["media_started_at", "media_answer_opens_at"])
+        transaction.on_commit(lambda: _notify_session(session))
+
+    return JsonResponse({
+        "server_now": now.isoformat(),
+        "media_started_at": (
+            answer.media_started_at.isoformat() if answer.media_started_at else None
+        ),
+        "answer_opens_at": answer.media_answer_opens_at.isoformat(),
+    })
+
+
+@login_required
 @require_POST
 def next_question(request: HttpRequest, pk: int):
 
@@ -662,8 +790,18 @@ def next_question(request: HttpRequest, pk: int):
             url = reverse("gameplay:play", kwargs={"pk": session.pk})
             return redirect(url)
 
-        # кто нажимает и сам играет (соло или играющий хост) — сначала отвечает
-        if participant is not None:
+        if curr_question.media:
+            _record_expired_media_answers(session)
+            if session.mode == "multiplayer":
+                force = request.POST.get("force") == "1"
+                if not force and not get_answer_stats(session)["all_answered"]:
+                    return redirect("gameplay:play", pk=session.pk)
+            elif not GameAnswer.objects.filter(
+                participant=participant, question=curr_question,
+            ).filter(Q(answered_at__isnull=False) | Q(is_skipped=True)).exists():
+                return redirect("gameplay:play", pk=session.pk)
+        # Для обычного вопроса играющий ведущий или соло-игрок сначала отвечает.
+        elif participant is not None:
             own = next((a for a in participant.participants_answers.all()
                         if a.question_id == curr_question.pk), None)
             if own is None or not (own.answered_at or own.is_skipped):
@@ -683,7 +821,8 @@ def next_question(request: HttpRequest, pk: int):
         #вычисляем новый вопрос и присваиваем его сессии
         next_q = session.quiz.questions.filter(order__gt=curr_question.order).order_by("order").first()
         session.current_question = next_q
-        session.save(update_fields=["current_question"])
+        session.current_question_assigned_at = timezone.now() if next_q is not None else None
+        session.save(update_fields=["current_question", "current_question_assigned_at"])
         if next_q is None:
             session = _check_and_make_complete(session)
             return redirect("gameplay:result", pk=session.pk)

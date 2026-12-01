@@ -1,6 +1,7 @@
 from django import forms
 from django.core import validators
 
+from .media_validation import validate_question_media
 from .models import Quiz, Question, QuizSeries, Category
 from users.models import User
 
@@ -10,6 +11,9 @@ class QuestionForm(forms.ModelForm):
     будут проигнорированы поля, не указанные в Meta,
     но в форме они будут
     """
+    media = forms.FileField(label="Фото, аудио или видео", required=False, widget=forms.FileInput)
+    remove_media = forms.BooleanField(label="Удалить вложение", required=False)
+
     option_1 = forms.CharField(label="Вариант ответа №1", max_length=255)
     option_2 = forms.CharField(label="Вариант ответа №2", max_length=255)
     option_3 = forms.CharField(label="Вариант ответа №3", max_length=255)
@@ -29,6 +33,44 @@ class QuestionForm(forms.ModelForm):
                 "fact": "Любопытный факт",
 
             }
+
+    def __init__(self, *args, **kwargs):
+        """Запоминает наличие и тип сохранённого вложения до проверки изменений формы."""
+        super().__init__(*args, **kwargs)
+        self.has_saved_media = self.instance.pk is not None and bool(self.instance.media)
+        self.saved_media_kind = self.instance.media_kind if self.has_saved_media else ""
+
+    def clean_media(self):
+        """Проверяет, что для вопроса отправлен максимум один файл."""
+        get_files = getattr(self.files, "getlist", None)
+        if get_files is not None and len(get_files(self.add_prefix("media"))) > 1:
+            raise forms.ValidationError("К вопросу можно прикрепить только один файл.")
+        return self.cleaned_data["media"]
+
+    def clean(self):
+        """Проверяет новое вложение и обновляет файл и метаданные вопроса."""
+        cleaned_data = super().clean()
+        upload = cleaned_data.get("media")
+        remove_media = cleaned_data.get("remove_media")
+
+        if upload and remove_media:
+            self.add_error("media", "Выберите замену или удаление вложения.")
+        elif upload:
+            try:
+                kind, duration_ms = validate_question_media(upload)
+            except forms.ValidationError as exc:
+                self.add_error("media", exc)
+            else:
+                self.instance.media = upload
+                self.instance.media_kind = kind
+                self.instance.media_duration_ms = duration_ms
+        elif remove_media:
+            self.instance.media = ""
+            self.instance.media_kind = ""
+            self.instance.media_duration_ms = None
+
+        return cleaned_data
+
 
 class BaseQuestionFormSet(forms.BaseInlineFormSet):
     def clean(self):

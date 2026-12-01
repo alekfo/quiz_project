@@ -14,6 +14,16 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     ai_quizzes_generated = models.PositiveIntegerField(default=0)
     ai_quizzes_limit_per_day = models.PositiveSmallIntegerField(default=10)
+    media_upload_warning_mb = models.PositiveIntegerField(
+        "Порог предупреждения о загрузке медиа, МБ в день",
+        default=200,
+        help_text="0 отключает предупреждение.",
+    )
+    media_upload_daily_limit_mb = models.PositiveIntegerField(
+        "Лимит загрузки медиа, МБ в день",
+        default=400,
+        help_text="0 запрещает загрузку новых вложений.",
+    )
     is_subscribed = models.BooleanField(default=False)
     is_premium = models.BooleanField(default=False)
     email_confirmed = models.BooleanField(default=False)
@@ -26,3 +36,9 @@ class User(AbstractUser):
     class Meta:
         verbose_name = 'Пользователь'
         verbose_name_plural = 'Пользователи'
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(media_upload_warning_mb__lte=models.F("media_upload_daily_limit_mb")),
+                name="user_media_warning_within_daily_limit",
+            ),
+        ]
