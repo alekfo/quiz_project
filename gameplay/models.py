@@ -44,6 +44,7 @@ class GameSession(models.Model):
     finished_at = models.DateTimeField(null=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_game_sessions")
     current_question = models.ForeignKey(Question, on_delete=models.SET_NULL, null=True, default=None)
+    current_question_assigned_at = models.DateTimeField(null=True, blank=True)
     series_run = models.ForeignKey(SeriesRun, on_delete=models.CASCADE, null=True, blank=True, related_name='game_sessions')
 
     #невозможно создать инстанс с сочитанием одинаковых "quiz", "created_by" при status="in_progress"
@@ -78,6 +79,9 @@ class GameAnswer(models.Model):
     is_correct = models.BooleanField(default=False)
     is_skipped = models.BooleanField(default=False)
     shown_at = models.DateTimeField(auto_now_add=True)
+    media_started_at = models.DateTimeField(null=True, blank=True)
+    media_answer_opens_at = models.DateTimeField(null=True, blank=True)
+    media_failed = models.BooleanField(default=False)
     answered_at = models.DateTimeField(null=True)
     points_awarded = models.PositiveIntegerField(default=0)
 

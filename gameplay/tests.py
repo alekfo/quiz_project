@@ -1,4 +1,5 @@
 from datetime import timedelta
+from io import BytesIO
 from unittest.mock import patch
 
 from asgiref.sync import sync_to_async
@@ -735,6 +736,71 @@ class AnswerRulesTests(SoloTestCase):
             data["chosen_option_id"] = option.pk
         return (client or self.client).post(play_url(self.session), data)
 
+    def test_question_media_requires_author_or_current_session_access(self):
+        self.question.media = "synthetic.png"
+        self.question.media_kind = Question.MediaKind.IMAGE
+        self.question.save(update_fields=["media", "media_kind"])
+        author_url = reverse("quizzes:author_question_media", args=[self.question.pk])
+        media_url = reverse("gameplay:session_question_media", args=[self.session.pk, self.question.pk])
+        other_question = self.session.quiz.questions.exclude(pk=self.question.pk).get()
+        other_question_url = reverse(
+            "gameplay:session_question_media", args=[self.session.pk, other_question.pk],
+        )
+        outsider = Client()
+        outsider.force_login(make_user("media-outsider"))
+
+        with override_settings(QUESTION_MEDIA_USE_NGINX=False), patch.object(
+            self.question.media.storage, "open", side_effect=lambda *args: BytesIO(b"media fixture"),
+        ) as open_file:
+            for url in (author_url, media_url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(b"".join(response.streaming_content), b"media fixture")
+                response.close()
+
+            self.assertEqual(outsider.get(author_url).status_code, 404)
+            self.assertEqual(outsider.get(media_url).status_code, 403)
+            self.assertEqual(self.client.get(other_question_url).status_code, 404)
+            self.session.status = "completed"
+            self.session.save(update_fields=["status"])
+            self.assertEqual(self.client.get(media_url).status_code, 404)
+            self.assertEqual(open_file.call_count, 2)
+
+    def test_clip_start_withholds_options_and_does_not_restart_the_timer(self):
+        self.question.media = "synthetic.mp4"
+        self.question.media_kind = Question.MediaKind.VIDEO
+        self.question.media_duration_ms = 30000
+        self.question.save(update_fields=["media", "media_kind", "media_duration_ms"])
+        start_url = reverse("gameplay:start_question_media", args=[self.session.pk, self.question.pk])
+        shown_at = self.answer.shown_at
+
+        with patch("gameplay.views.timezone.now", return_value=shown_at + timedelta(seconds=1)):
+            self.assertEqual(self.client.post(start_url).json()["error"], "media_warning_active")
+            page = self.client.get(play_url(self.session))
+            self.assertNotContains(page, correct_option(self.question).text)
+            self.assertNotContains(page, 'id="timer"')
+            self.assertEqual(self.post(correct_option(self.question)).status_code, 403)
+
+        started_at = shown_at + timedelta(seconds=3)
+        with patch("gameplay.views.timezone.now", return_value=started_at):
+            self.assertEqual(self.client.post(start_url).status_code, 200)
+        self.answer.refresh_from_db()
+        opens_at = started_at + timedelta(seconds=30)
+        self.assertEqual(self.answer.media_answer_opens_at, opens_at)
+
+        with patch("gameplay.views.timezone.now", return_value=started_at + timedelta(seconds=1)):
+            retry = self.client.post(start_url)
+            self.assertEqual(retry.json()["answer_opens_at"], opens_at.isoformat())
+            self.assertEqual(self.post(correct_option(self.question)).status_code, 403)
+
+        with patch("gameplay.views.timezone.now", return_value=opens_at + timedelta(seconds=1)):
+            page = self.client.get(play_url(self.session))
+            self.assertContains(page, correct_option(self.question).text)
+            self.assertContains(page, 'id="timer"')
+            self.assertEqual(self.post(correct_option(self.question)).status_code, 302)
+        self.answer.refresh_from_db()
+        self.assertTrue(self.answer.is_correct)
+
     def test_opening_question_creates_answer_row_once(self):
         self.client.get(play_url(self.session))
         self.assertEqual(GameAnswer.objects.count(), 1)
@@ -1210,6 +1276,27 @@ class MultiplayerFlowTests(MultiplayerTestCase):
 
 class MultiplayerNextQuestionTests(MultiplayerTestCase):
     """next_question в мультиплеере: только хост, пропуск неответивших, поздние ответы."""
+
+    def test_media_advance_waits_for_guest_who_never_opened_question(self):
+        self.join(self.guest)
+        session = self.start_round()
+        first, second = session.quiz.questions.all()
+        first.media = "synthetic.png"
+        first.media_kind = Question.MediaKind.IMAGE
+        first.save(update_fields=["media", "media_kind"])
+        assigned_at = session.current_question_assigned_at
+
+        with patch("gameplay.views.timezone.now", return_value=assigned_at + timedelta(seconds=1)):
+            self.assertEqual(advance(self.host_client, session).status_code, 302)
+            self.assertEqual(self.pointer(session), first)
+            self.assertFalse(GameAnswer.objects.filter(participant__session=session).exists())
+
+        with patch("gameplay.views.timezone.now", return_value=assigned_at + timedelta(seconds=16)):
+            self.assertEqual(advance(self.host_client, session).status_code, 302)
+        self.assertEqual(self.pointer(session), second)
+        answer = GameAnswer.objects.get(participant__session=session, participant__user=self.guest)
+        self.assertTrue(answer.is_skipped)
+        self.assertTrue(answer.media_failed)
 
     def test_only_host_can_advance(self):
         self.join(self.host, self.guest)

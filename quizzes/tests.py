@@ -1,8 +1,13 @@
 from datetime import timedelta
+from io import BytesIO
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import AnonymousUser
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from ai_generator.models import GenerationRequest
 from gameplay.models import GameSession, SeriesRun
@@ -632,6 +637,49 @@ class RoundUpdateViewTests(BaseTestCase):
             })
         questions[0].update(first_question_overrides)
         return question_formset_data(questions, initial=len(questions))
+
+    def test_replace_and_remove_question_media(self):
+        question = self.round.questions.first()
+        with TemporaryDirectory() as root, override_settings(QUESTION_MEDIA_ROOT=root):
+            image = BytesIO()
+            Image.new("RGB", (4, 4)).save(image, format="PNG")
+
+            names = []
+            for filename in ("first.png", "replacement.png"):
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(self.url, {
+                        **round_data(),
+                        **self.existing_questions_data(
+                            media=SimpleUploadedFile(filename, image.getvalue(), content_type="image/png"),
+                        ),
+                    })
+                self.assertEqual(response.status_code, 302)
+                question.refresh_from_db()
+                self.assertEqual(question.media_kind, Question.MediaKind.IMAGE)
+                self.assertTrue(question.media.storage.exists(question.media.name))
+                names.append(question.media.name)
+
+            self.assertNotEqual(names[0], names[1])
+            self.assertFalse(question.media.storage.exists(names[0]))
+
+            invalid = self.client.post(self.url, {
+                **round_data(subject=""),
+                **self.existing_questions_data(remove_media="on"),
+            })
+            self.assertContains(invalid, reverse("quizzes:author_question_media", args=[question.pk]))
+            self.assertTrue(invalid.context["question_formset"].forms[0]["remove_media"].value())
+            question.refresh_from_db()
+            self.assertEqual(question.media.name, names[1])
+            self.assertTrue(question.media.storage.exists(names[1]))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, {
+                    **round_data(), **self.existing_questions_data(remove_media="on"),
+                })
+            self.assertEqual(response.status_code, 302)
+            question.refresh_from_db()
+            self.assertFalse(question.media)
+            self.assertFalse(question.media.storage.exists(names[1]))
 
     def test_get_prefills_options_of_existing_questions(self):
         response = self.client.get(self.url)

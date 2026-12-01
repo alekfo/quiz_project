@@ -133,6 +133,9 @@
                             {% for question in round.questions.all %}
                                 <li class="question-item">
                                     <p class="question-text">{{ question.text }}</p>
+                                    {% if question.media %}
+                                        {% include "quizzes/_question_media_preview.html" with question_id=question.pk media_kind=question.media_kind only %}
+                                    {% endif %}
                                     <ul class="option-list">
                                         {% for answer in question.options.all %}
                                             <li{% if answer.is_correct %} class="is-correct"{% endif %}>
