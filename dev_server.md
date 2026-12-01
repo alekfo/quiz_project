@@ -1,5 +1,29 @@
 # Тестовый сервер: как устроен и как работает
 
+## Приватные вложения вопросов — 2026-12-01
+
+На dev развёрнуты QuizApp с медиа (`8d512d1`) и конфигурация PrepMate (`72565d0`).
+Пользователь подтвердил `nginx -t`, значение `QUESTION_MEDIA_USE_NGINX=1` в `quiz-web`
+и монтирование `quiz_question_media_files` в nginx только для чтения.
+
+- QuizApp пишет файлы в `/app/private_media/questions` в именованном томе
+  `quiz_question_media_files`. PrepMate объявляет том внешним и монтирует в nginx
+  как `/private-question-media:ro`. Публичный `/media/` обслуживает аватары.
+- Django авторизует выдачу автору или участнику текущего игрового вопроса и при включённом флаге
+  отвечает заголовком `X-Accel-Redirect`. Nginx отдаёт файл через `internal`-маршрут
+  `/_quiz_question_media/` с alias `/private-question-media/`. Локально при выключенном флаге Django отдаёт `FileResponse`.
+- Лимит запроса для `quizcrowd.online` — `64m` на всю multipart-форму. Сервер приложения
+  отдельно проверяет каждый файл и дневную квоту пользователя. FFmpeg устанавливается при сборке образа QuizApp.
+
+При первичном развёртывании сначала обновить QuizApp, чтобы Compose создал том и применил миграции.
+Затем обновить PrepMate, пересоздать nginx для нового монтирования и проверить `nginx -t`.
+Если флаг уже записан в dev `.env` QuizApp, он применяется при пересоздании `web`.
+При включении флага позже пересоздать `web` и выполнить reload nginx для обновления адреса upstream.
+
+Проверка с реальным запросом остаётся открытой. Авторизованный запрос медиа с заголовком
+`Range` должен вернуть `206 Partial Content`, прямое обращение к внутреннему URL файла — `404`.
+Браузерный сценарий — возобновление видео после обновления страницы.
+
 ## Актуализация безопасности — 2026-11-12
 
 Codex проверил работающий сервер через `ssh prepstats` без изменений и без вывода
@@ -143,6 +167,8 @@ quiz-db/quiz-redis устранило коллизию.
       name: quiz_static_files
     media_files:
       name: quiz_media_files
+    question_media_files:
+      name: quiz_question_media_files
 
 Директива name: фиксирует точное имя volume, без префикса проекта.
 Без неё Docker создал бы quiz_project_postgres_data и т.д. Фиксированные
@@ -156,6 +182,7 @@ quiz-db/quiz-redis устранило коллизию.
 | quiz_postgres_data | /var/lib/docker/volumes/quiz_postgres_data/_data | файлы PostgreSQL (кластер БД) |
 | quiz_static_files | /var/lib/docker/volumes/quiz_static_files/_data | результат collectstatic (CSS, JS, admin, favicon) |
 | quiz_media_files | /var/lib/docker/volumes/quiz_media_files/_data | пользовательские загрузки (аватарки: users/1/avatar/...) |
+| quiz_question_media_files | /var/lib/docker/volumes/quiz_question_media_files/_data | приватные вложения вопросов |
 
 Посмотреть Mountpoint:
 
@@ -167,6 +194,7 @@ quiz-db/quiz-redis устранило коллизию.
     volumes:
       - static_files:/app/staticfiles
       - media_files:/app/media
+      - question_media_files:/app/private_media/questions
 
 Запись volume:/path означает: взять именованный volume и смонтировать его
 в контейнер по пути /path.
@@ -194,6 +222,7 @@ ls -l они видны на одном уровне с manage.py, но это �
       - media_files:/media                                      # media PrepMate
       - quiz_static_files:/static-quiz                          # статика quiz_project
       - quiz_media_files:/media-quiz                            # media quiz_project
+      - quiz_question_media_files:/private-question-media:ro  # приватные вложения QuizApp
       - /etc/letsencrypt:/etc/letsencrypt:ro                    # сертификаты
       - /var/www/certbot:/var/www/certbot:ro                    # ACME challenge
 
@@ -366,7 +395,7 @@ https://quizcrowd.online/media/users/1/avatar/8acf...jpg. Для них цикл
   alias /media-quiz/ -> Nginx отдаёт файл напрямую из volume
   quiz_media_files.
 
-Ключевое: статика и медиа не проходят через Daphne — их отдаёт
+Статику и публичные аватары отдаёт
 Nginx, читая файлы из volume. Это быстро и не нагружает Python-процесс.
 
 ### Сценарий B: WebSocket (например, multiplayer)
@@ -507,7 +536,7 @@ server_name. Для quizcrowd.online совпадение есть, поэтом
 3. Общие volumes — quiz_static_files/quiz_media_files пишет
    quiz-web, читает Nginx. Физически это каталоги в
    /var/lib/docker/volumes/...
-4. Статика и медиа не идут через Python — Nginx отдаёт их напрямую из
+4. Статику и публичные аватары Nginx отдаёт напрямую из
    volume.
 5. Daphne обрабатывает только динамику (HTML, API, WebSocket).
 
@@ -677,7 +706,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' --resolve quizcrowd.online:443:127.0.0
 
 В серверном `.env` QuizApp: DB_HOST=quiz-db, REDIS_HOST=quiz-redis,
 REDIS_PORT=6379, домен quizcrowd.online в ALLOWED_HOSTS. Имена volumes:
-quiz_postgres_data, quiz_static_files, quiz_media_files; общая сеть nginx —
+quiz_postgres_data, quiz_static_files, quiz_media_files, quiz_question_media_files; общая сеть nginx —
 prepmate_default. Значения паролей и ключей в документацию не копировать.
 
 В текущем локальном коде основной AI-путь — BASE_AI_MODEL=deep_seek
