@@ -13,5 +13,6 @@ urlpatterns = [
     path('<int:pk>/delete/', views.QuizDeleteView.as_view(), name='quiz_delete'),
     path('round/<int:pk>/delete/', views.RoundDeleteView.as_view(), name='round_delete'),
     path('round/<int:pk>/update/', views.RoundUpdateView.as_view(), name='round_update'),
+    path('question/<int:pk>/media/', views.author_question_media, name='author_question_media'),
     path('quiz/<int:pk>/update/', views.QuizSeriesUpdateView.as_view(), name='quiz_update_main_info'),
 ]
