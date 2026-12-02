@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import monotonic
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -34,30 +35,53 @@ MAX_DURATION_SECONDS = 30
 
 def validate_question_media(upload):
     """Возвращает готовый к сохранению файл, тип вложения и длительность в мс."""
+    started_at = monotonic()
     suffix = Path(upload.name).suffix.lower()
-    if suffix not in IMAGE_FORMATS and suffix not in HEIF_SUFFIXES | VIDEO_SUFFIXES | {".mp3"}:
-        raise ValidationError("Загрузите фото JPEG, PNG, WebP или HEIC/HEIF, аудио MP3 либо видео MP4/MOV.")
-
-    max_size = MAX_VIDEO_SIZE_MB if suffix in VIDEO_SUFFIXES else 5
-    if upload.size > max_size * MEGABYTE:
-        raise ValidationError(f"Файл должен весить не больше {max_size} МБ.")
-
     try:
+        if suffix not in IMAGE_FORMATS and suffix not in HEIF_SUFFIXES | VIDEO_SUFFIXES | {".mp3"}:
+            raise ValidationError("Загрузите фото JPEG, PNG, WebP или HEIC/HEIF, аудио MP3 либо видео MP4/MOV.")
+
+        max_size = MAX_VIDEO_SIZE_MB if suffix in VIDEO_SUFFIXES else 5
+        if upload.size > max_size * MEGABYTE:
+            raise ValidationError(f"Файл должен весить не больше {max_size} МБ.")
+
         if suffix in IMAGE_FORMATS:
             _validate_image(upload, IMAGE_FORMATS[suffix])
-            return upload, Question.MediaKind.IMAGE, None
-        if suffix in HEIF_SUFFIXES:
-            return _convert_heif(upload), Question.MediaKind.IMAGE, None
-        return _validate_clip(upload, suffix)
+            prepared, kind, duration_ms = upload, Question.MediaKind.IMAGE, None
+        elif suffix in HEIF_SUFFIXES:
+            prepared, kind, duration_ms = _convert_heif(upload), Question.MediaKind.IMAGE, None
+        else:
+            prepared, kind, duration_ms = _validate_clip(upload, suffix)
+    except ValidationError as exc:
+        logger.info(
+            "Вложение отклонено: расширение=%r, размер=%s байт, проверка=%.0f мс, причина=%r",
+            suffix, upload.size, (monotonic() - started_at) * 1000, exc.messages[0],
+        )
+        raise
     finally:
         upload.seek(0)
+
+    logger.info(
+        "Вложение прошло проверку: расширение=%r, размер=%s байт, "
+        "расширение результата=%r, размер результата=%s байт, "
+        "длительность клипа=%s мс, преобразовано=%s, обработка=%.0f мс",
+        suffix, upload.size, Path(prepared.name).suffix.lower(), prepared.size,
+        duration_ms, "да" if prepared is not upload else "нет", (monotonic() - started_at) * 1000,
+    )
+    return prepared, kind, duration_ms
 
 
 def _validate_image(upload, expected_format):
     """Проверяет, что фото статичное, читается и соответствует формату и лимиту пикселей."""
     try:
         with Image.open(upload) as image:
-            if image.format != expected_format or getattr(image, "is_animated", False):
+            is_animated = getattr(image, "is_animated", False)
+            if image.format != expected_format or is_animated:
+                logger.info(
+                    "Фото отклонено: ожидался формат=%s, распознан формат=%s, "
+                    "анимация=%s, ширина=%s, высота=%s",
+                    expected_format, image.format, is_animated, image.width, image.height,
+                )
                 raise ValidationError("Формат фото должен совпадать с расширением. Допустимо одно статичное изображение.")
             if image.width * image.height > 25_000_000:
                 raise ValidationError("Размер фото не должен превышать 25 мегапикселей.")
@@ -109,7 +133,7 @@ def _probe_clip(path, container):
             timeout=5,
         )
     except FileNotFoundError as exc:
-        logger.error("ffprobe is unavailable for question media validation")
+        logger.error("Не найден ffprobe для проверки вложения вопроса")
         raise ValidationError("Проверка аудио и видео временно недоступна.") from exc
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise ValidationError("Не удалось прочитать аудио или видео.") from exc
@@ -151,6 +175,7 @@ def _validate_clip(upload, suffix):
 
         allowed_brands = MP4_BRANDS | {"qt"} if suffix == ".mov" else MP4_BRANDS
         if brand not in allowed_brands or codecs not in H264_CODECS + HEVC_CODECS:
+            logger.info("Видео отклонено: расширение=%s, контейнер=%r, дорожки=%r", suffix, brand, codecs)
             raise ValidationError("Загрузите MP4 или MOV с видео H.264 либо HEVC и, если есть звук, дорожкой AAC.")
 
         video = next(stream for stream in metadata["streams"] if stream["codec_type"] == "video")
@@ -197,7 +222,7 @@ def _convert_video(filename, source_path, video):
                 timeout=15,
             )
         except FileNotFoundError as exc:
-            logger.error("ffmpeg is unavailable for question media conversion")
+            logger.error("Не найден FFmpeg для преобразования видео")
             raise ValidationError("Преобразование видео временно недоступно.") from exc
         except subprocess.TimeoutExpired as exc:
             raise ValidationError("Не удалось преобразовать видео за 15 секунд. Попробуйте клип меньшего разрешения.") from exc
