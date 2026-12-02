@@ -195,6 +195,10 @@ def _check_media_upload_quota(request, form, question_formset):
     try:
         reached_warning = charge_media_upload(user, upload_bytes)
     except ValidationError as exc:
+        logger.info(
+            "Превышена дневная квота медиа: пользователь=%s, размер загрузки=%s байт",
+            user.pk, upload_bytes,
+        )
         form.add_error(None, exc)
         return False
 
@@ -205,6 +209,24 @@ def _check_media_upload_quota(request, form, question_formset):
             f"Ваш суточный лимит — {user.media_upload_daily_limit_mb} МБ.",
         ))
     return True
+
+
+def _log_editor_rejection(operation, user_id, series_id, round_id, form, question_formset=None):
+    """Записывает расположение ошибок редактора без значений полей."""
+    question_fields = {}
+    formset_errors = 0
+    if question_formset is not None:
+        formset_errors = len(question_formset.non_form_errors())
+        question_fields = {
+            index: list(question_form.errors)
+            for index, question_form in enumerate(question_formset.forms, start=1)
+            if question_form.errors and not question_form.cleaned_data.get("DELETE")
+        }
+    logger.info(
+        "Редактор отклонил форму: операция=%s, пользователь=%s, квиз=%s, раунд=%s, "
+        "поля с ошибками=%s, общих ошибок набора вопросов=%s, ошибки полей по вопросам=%s",
+        operation, user_id, series_id, round_id, list(form.errors), formset_errors, question_fields,
+    )
 
 
 def _round_validation_message(form, question_formset):
@@ -309,6 +331,10 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
             )
             round_order = series.rounds.count()
             if round_order >= MAX_ROUNDS_PER_SERIES:
+                logger.info(
+                    "Ручное добавление раунда отклонено по лимиту: пользователь=%s, квиз=%s, раундов=%s",
+                    self.request.user.pk, series.pk, round_order,
+                )
                 messages.error(self.request, ROUND_LIMIT_MESSAGE)
                 return HttpResponseRedirect(reverse("quizzes:quizzes_details", args=[series.pk]))
 
@@ -357,7 +383,10 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
                     is_correct=(i_option == correct_index),
                     order=i_option
                 )
-        logger.info("Новый раунд №%s создан вручную пользователем user=%s", self.object.pk, self.request.user.username)
+        transaction.on_commit(lambda: logger.info(
+            "Раунд создан вручную: пользователь=%s, квиз=%s, раунд=%s, вопросов=%s",
+            self.request.user.pk, self.object.series_id, self.object.pk, len(question_formset.new_objects),
+        ))
         return HttpResponseRedirect(self.get_success_url())
 
     def forms_invalid(self, form, question_formset):
@@ -368,6 +397,10 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
             else "Не удалось создать квиз"
         )
         reason = _round_validation_message(form, question_formset)
+        _log_editor_rejection(
+            "добавление раунда" if self.kwargs.get("series_id") else "создание квиза",
+            self.request.user.pk, self.kwargs.get("series_id"), None, form, question_formset,
+        )
         messages.error(self.request, f"{heading}. {reason}")
         return self.render_to_response(
             self.get_context_data(form=form, question_formset=question_formset)
@@ -388,12 +421,9 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
         series_id = self.kwargs.get("series_id", None)
         if series_id:
             messages.success(self.request, "Новый раунд успешно создан")
-            logger.info("Пользователь %s добавил раунд №%s в квиз №%s", self.object.user.username, self.object.pk, self.object.series)
             return reverse("quizzes:quizzes_details", kwargs={"pk": self.object.series_id})
         else:
             messages.success(self.request, "Новый квиз успешно создан")
-            logger.info("Пользователь %s сохранил серию №%s и квиз №%s в базу", self.object.user.username, self.object.series,
-                        self.object.pk)
             return reverse("quizzes:quizzes_preview", kwargs={"pk": self.object.series_id})
 
 class QuizDeleteView(LoginRequiredMixin, DeleteView):
@@ -463,11 +493,17 @@ class QuizSeriesUpdateView(LoginRequiredMixin, UpdateView):
         сужает выборку до своих же, чужой pk даёт закономерный 404."""
         return QuizSeries.objects.filter(user=self.request.user)
 
+    def form_invalid(self, form):
+        _log_editor_rejection("редактирование квиза", self.request.user.pk, self.object.pk, None, form)
+        return super().form_invalid(form)
+
     def get_success_url(self):
         """
         Редиректим на страницу превью
         """
-        logger.info("Квиз №%s обновлен пользователем user=%s", self.object.pk, self.request.user.username)
+        transaction.on_commit(lambda: logger.info(
+            "Квиз обновлён: пользователь=%s, квиз=%s", self.request.user.pk, self.object.pk,
+        ))
         messages.success(self.request, "Информация о квизе обновлена")
         return reverse("quizzes:quizzes_preview", kwargs={"pk": self.object.pk})
 
@@ -593,12 +629,22 @@ class RoundUpdateView(LoginRequiredMixin, UpdateView):
                     order=i_option
                 )
 
-        logger.info("Квиз №%s обновлен пользователем user=%s", self.object.pk, self.request.user.username)
+        transaction.on_commit(lambda: logger.info(
+            "Раунд обновлён: пользователь=%s, квиз=%s, раунд=%s, "
+            "вопросов добавлено=%s, изменено=%s, удалено=%s",
+            self.request.user.pk, self.object.series_id, self.object.pk,
+            len(question_formset.new_objects), len(question_formset.changed_objects),
+            len(question_formset.deleted_objects),
+        ))
         return HttpResponseRedirect(self.get_success_url())
 
     def forms_invalid(self, form, question_formset):
         """Повторно показывает заполненную форму и причину отказа."""
         reason = _round_validation_message(form, question_formset)
+        _log_editor_rejection(
+            "редактирование раунда", self.request.user.pk, self.object.series_id,
+            self.object.pk, form, question_formset,
+        )
         messages.error(self.request, f"Не удалось сохранить раунд. {reason}")
         return self.render_to_response(
             self.get_context_data(form=form, question_formset=question_formset)

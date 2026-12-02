@@ -122,6 +122,11 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
     if series_id:
         series = get_object_or_404(QuizSeries, pk=series_id, user=request.user)
         if series.rounds.count() >= MAX_ROUNDS_PER_SERIES:
+            if request.method == "POST":
+                logger.info(
+                    "Запуск AI-генерации отклонён по лимиту раундов: пользователь=%s, квиз=%s",
+                    request.user.pk, series.pk,
+                )
             messages.error(request, ROUND_LIMIT_MESSAGE)
             return redirect("quizzes:quizzes_details", pk=series.pk)
 
@@ -166,7 +171,13 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
 
     if request.method == "POST":
         form = form_class(request.POST)
-        if form.is_valid():
+        is_valid = form.is_valid()
+        if not is_valid:
+            logger.info(
+                "Форма AI-генерации отклонена: пользователь=%s, квиз=%s, поля с ошибками=%s",
+                request.user.pk, series_id, list(form.errors),
+            )
+        if is_valid:
 
             if series:
                 title = series.title
@@ -351,6 +362,12 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
             # Рендерим ту же страницу с bound-формсетом: правки пользователя и
             # ошибки остаются на экране, генерация не теряется.
             errors = formset.non_form_errors()
+            logger.info(
+                "Форма AI-раунда отклонена: пользователь=%s, квиз=%s, генерация=%s, "
+                "общих ошибок набора вопросов=%s, ошибки полей по вопросам=%s",
+                request.user.pk, series_id, gen_request.pk, len(errors),
+                {index: list(fields) for index, fields in enumerate(formset.errors, start=1) if fields},
+            )
             messages.error(request, errors[0] if errors else "Проверьте вопросы: не все поля заполнены корректно.")
             return render(request, "ai_generator/temp_ai_quiz.html", context=_review_context(gen_request, formset))
 
@@ -383,6 +400,10 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
                     raise Http404
                 quiz = create_quiz_from_any_data(gen_request, questions_data, series_id)
         except ValidationError as exc:
+            logger.info(
+                "AI-раунд не сохранён: пользователь=%s, квиз=%s, генерация=%s, причина=%r",
+                request.user.pk, series_id, gen_request.pk, exc.messages[0],
+            )
             messages.error(request, exc.messages[0])
             return render(request, "ai_generator/temp_ai_quiz.html", context=_review_context(gen_request, formset))
         # Редирект зависит от того, с чем мы имели дело - тем же способом,
@@ -393,12 +414,13 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
         if series_id:
             url = reverse("quizzes:quizzes_details", kwargs={"pk": series_id})
             success_info = "Новый раунд успешно создан"
-            logger.info("Пользователь %s добавил раунд №%s в квиз №%s", request.user.username, quiz.pk, quiz.series)
         else:
             url = reverse("quizzes:quizzes_preview", kwargs={"pk": quiz.series_id})
             success_info = "Новый квиз успешно создан"
-            logger.info("Пользователь %s сохранил серию №%s и квиз №%s в базу", request.user.username, quiz.series,
-                        quiz.pk)
+        transaction.on_commit(lambda: logger.info(
+            "AI-раунд сохранён: пользователь=%s, квиз=%s, раунд=%s, генерация=%s, вопросов=%s",
+            request.user.pk, quiz.series_id, quiz.pk, gen_request.pk, len(questions_data),
+        ))
         messages.success(request, success_info)
         return redirect(url)
 
