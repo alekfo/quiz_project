@@ -107,12 +107,21 @@
 
         <div class="quiz-actions">
             {% if nums_of_rounds %}
-                <form method="post" action="{% url 'gameplay:start' pk=series.pk %}">
+                <form method="post" action="{% url 'gameplay:start' pk=series.pk %}"{% if is_player and not has_run_in_progress %} class="quiz-play-hint"{% endif %}>
                     {% csrf_token %}
+                    {% if is_player and not has_run_in_progress %}
+                        <span class="rating-hint-trigger" tabindex="0" aria-describedby="quiz-play-tooltip">
+                    {% endif %}
                     <button type="submit" class="btn btn-primary btn-lg"{% if is_player and not has_run_in_progress %} disabled{% endif %}>
                         <svg class="btn-icon is-filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
                         {% if has_run_in_progress %}Продолжить{% else %}Играть{% endif %}
                     </button>
+                    {% if is_player and not has_run_in_progress %}
+                        </span>
+                        <span class="rating-tooltip" id="quiz-play-tooltip" role="tooltip">
+                            Вы являетесь участником игры в комнате. Чтобы начать соло-квиз, сначала выйдите из неё.
+                        </span>
+                    {% endif %}
                 </form>
             {% endif %}
             {% if active_solo_run %}
@@ -155,10 +164,6 @@
                 <p class="empty-state">Пока нет результатов.</p>
             {% endif %}
         </section>
-
-        {% if is_player and not has_run_in_progress %}
-            <p class="quiz-preview-note">Вы являетесь участником игры в комнате. Чтобы начать соло-квиз, сначала выйдите из неё.</p>
-        {% endif %}
 
         {% if has_run_in_progress and nums_of_rounds %}
             <p class="quiz-preview-note">Вы начали этот квиз и ещё не закончили — игра продолжится с того же места.</p>

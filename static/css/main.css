@@ -1912,6 +1912,18 @@ a.tab {
     align-self: stretch;
 }
 
+.quiz-play-hint {
+    position: relative;
+}
+
+.quiz-play-hint .btn:disabled {
+    pointer-events: none;
+}
+
+.quiz-play-hint .rating-tooltip {
+    max-width: min(var(--toast-width), calc(100vw - 4rem));
+}
+
 .rating-hint-trigger:not(.btn) {
     display: inline-block;
     border-radius: var(--radius-full);

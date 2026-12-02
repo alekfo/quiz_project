@@ -34,7 +34,7 @@
         </div>
     </div>
 
-    <form method="POST" enctype="multipart/form-data" class="quiz-form">
+    <form method="POST" enctype="multipart/form-data" class="quiz-form" data-loading-overlay="round-save-overlay">
         {% csrf_token  %}
         {% if form.non_field_errors %}
             <div role="alert">{{ form.non_field_errors }}</div>
@@ -95,6 +95,18 @@
         </div>
     </form>
 
+    <div class="loading-overlay" id="round-save-overlay" role="status" aria-live="polite" hidden>
+        <div class="loading-ring" aria-hidden="true"></div>
+        <p class="loading-title">
+            {% if object %}Сохраняем раунд{% elif form.title %}Создаём квиз{% else %}Добавляем раунд{% endif %}
+        </p>
+        <p class="loading-text" aria-hidden="true">
+            <span>Проверяем вопросы</span>
+            <span>Проверяем варианты ответов</span>
+            <span>Готовим раунд</span>
+        </p>
+    </div>
+
     <!--
         Заготовка пустой формы вопроса.
         question_formset.empty_form - это форма без данных, у которой вместо номера
@@ -108,6 +120,7 @@
     </template>
 
     <script src="{% static 'js/ai-generation-form.js' %}" defer></script>
+    <script src="{% static 'js/loading-overlay.js' %}" defer></script>
     <script>
         (function () {
             const questionList = document.getElementById('question-list');
@@ -117,6 +130,25 @@
             // сколько форм вопросов вообще пришло в POST-запросе.
             // Без его увеличения новая форма просто не будет прочитана formset'ом.
             const totalFormsInput = document.querySelector('input[name$="-TOTAL_FORMS"]');
+            const form = questionList.closest('form');
+            const loadingText = document.querySelector('#round-save-overlay .loading-text');
+            const mediaPhrase = document.createElement('span');
+            mediaPhrase.textContent = 'Подготавливаем вложения';
+
+            form.addEventListener('submit', function () {
+                if (form.dataset.submitting) {
+                    return;
+                }
+                const hasNewMedia = Array.from(questionList.querySelectorAll('input[type="file"]')).some(function (input) {
+                    const deleteCheckbox = input.closest('.question-form').querySelector('input[name$="-DELETE"]');
+                    return input.files.length && !deleteCheckbox.checked;
+                });
+                if (hasNewMedia) {
+                    loadingText.appendChild(mediaPhrase);
+                } else {
+                    mediaPhrase.remove();
+                }
+            });
 
             // Один и тот же обработчик "Удалить" нужен и формам, отрисованным Django
             // на сервере, и формам, которые добавит JS - поэтому вынесен в функцию.
