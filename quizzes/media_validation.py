@@ -46,8 +46,8 @@ def validate_question_media(upload):
             raise ValidationError(f"Файл должен весить не больше {max_size} МБ.")
 
         if suffix in IMAGE_FORMATS:
-            _validate_image(upload, IMAGE_FORMATS[suffix])
-            prepared, kind, duration_ms = upload, Question.MediaKind.IMAGE, None
+            prepared = _validate_image(upload, IMAGE_FORMATS[suffix])
+            kind, duration_ms = Question.MediaKind.IMAGE, None
         elif suffix in HEIF_SUFFIXES:
             prepared, kind, duration_ms = _convert_heif(upload), Question.MediaKind.IMAGE, None
         else:
@@ -72,9 +72,13 @@ def validate_question_media(upload):
 
 
 def _validate_image(upload, expected_format):
-    """Проверяет, что фото статичное, читается и соответствует формату и лимиту пикселей."""
+    """Проверяет фото или сохраняет первый кадр MPO как обычный JPEG."""
     try:
         with Image.open(upload) as image:
+            if expected_format == "JPEG" and image.format == "MPO":
+                logger.info("Распознано фото MPO, сохраняем первый кадр как JPEG")
+                return _save_as_jpeg(upload.name, image)
+
             is_animated = getattr(image, "is_animated", False)
             if image.format != expected_format or is_animated:
                 logger.info(
@@ -89,6 +93,7 @@ def _validate_image(upload, expected_format):
         upload.seek(0)
         with Image.open(upload) as image:
             image.load()
+        return upload
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValidationError("Не удалось прочитать изображение.") from exc
 
@@ -98,23 +103,28 @@ def _convert_heif(upload):
     register_heif_opener()
     try:
         with Image.open(upload, formats=["HEIF"]) as image:
-            if image.width * image.height > 25_000_000:
-                raise ValidationError("Размер фото не должен превышать 25 мегапикселей.")
-            image = ImageOps.exif_transpose(image).convert("RGB")
-            with BytesIO() as output:
-                image.save(output, format="JPEG", quality=85, icc_profile=image.info.get("icc_profile"))
-                if output.tell() > 5 * MEGABYTE:
-                    raise ValidationError("После преобразования фото весит больше 5 МБ.")
-                return SimpleUploadedFile(
-                    Path(upload.name).with_suffix(".jpg").name,
-                    output.getvalue(),
-                    content_type="image/jpeg",
-                )
+            return _save_as_jpeg(upload.name, image)
     except (OSError, ValueError, RuntimeError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValidationError("Не удалось преобразовать фото HEIC/HEIF.") from exc
 
 
-def _probe_clip(path, container):
+def _save_as_jpeg(filename, image):
+    """Сохраняет текущее изображение как JPEG с учётом ориентации."""
+    if image.width * image.height > 25_000_000:
+        raise ValidationError("Размер фото не должен превышать 25 мегапикселей.")
+    image = ImageOps.exif_transpose(image).convert("RGB")
+    with BytesIO() as output:
+        image.save(output, format="JPEG", quality=85, icc_profile=image.info.get("icc_profile"))
+        if output.tell() > 5 * MEGABYTE:
+            raise ValidationError("После преобразования фото весит больше 5 МБ.")
+        return SimpleUploadedFile(
+            Path(filename).with_suffix(".jpg").name,
+            output.getvalue(),
+            content_type="image/jpeg",
+        )
+
+
+def _probe_clip(path, container, *, ignore_data_streams=False):
     """Проверяет длительность и возвращает метаданные контейнера и дорожек."""
     try:
         result = subprocess.run(
@@ -138,15 +148,28 @@ def _probe_clip(path, container):
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise ValidationError("Не удалось прочитать аудио или видео.") from exc
 
+    stage = "чтение ответа ffprobe"
     try:
         metadata = json.loads(result.stdout)
+        stage = "чтение длительности"
         duration = Decimal(metadata["format"]["duration"])
-        codecs = [
-            (stream["codec_type"], stream["codec_name"])
-            for stream in metadata["streams"]
-        ]
+        stage = "чтение кодеков дорожек"
+        codecs = []
+        ignored_streams = 0
+        for stream in metadata["streams"]:
+            if ignore_data_streams and stream["codec_type"] == "data":
+                ignored_streams += 1
+                continue
+            codecs.append((stream["codec_type"], stream["codec_name"]))
     except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
+        logger.info(
+            "Не удалось разобрать метаданные вложения: этап=%s, тип ошибки=%s",
+            stage, type(exc).__name__,
+        )
         raise ValidationError("Не удалось определить формат или длительность файла.") from exc
+
+    if ignored_streams:
+        logger.info("При проверке MOV пропущено служебных дорожек: %s", ignored_streams)
 
     if not duration.is_finite() or duration <= 0 or duration > MAX_DURATION_SECONDS:
         raise ValidationError("Длительность фрагмента должна быть больше нуля и не больше 30 секунд.")
@@ -162,7 +185,9 @@ def _validate_clip(upload, suffix):
         for chunk in upload.chunks():
             source.write(chunk)
         source.flush()
-        metadata, codecs, duration_ms = _probe_clip(source.name, "mov" if is_video else "mp3")
+        metadata, codecs, duration_ms = _probe_clip(
+            source.name, "mov" if is_video else "mp3", ignore_data_streams=suffix == ".mov",
+        )
 
         if not is_video:
             if codecs != [("audio", "mp3")]:
@@ -214,6 +239,7 @@ def _convert_video(filename, source_path, video):
                     "-protocol_whitelist", "file", "-threads", "2",
                     "-filter_threads", "1", "-f", "mov", "-i", source_path,
                     "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
+                    "-map_chapters", "-1",
                     *video_args, "-c:a", "copy", "-movflags", "+faststart",
                     output.name,
                 ],
