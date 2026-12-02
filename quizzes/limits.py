@@ -1,0 +1,3 @@
+MAX_QUESTIONS_PER_ROUND = 20
+MAX_ROUNDS_PER_SERIES = 10
+ROUND_LIMIT_MESSAGE = f"В одном квизе может быть не больше {MAX_ROUNDS_PER_SERIES} раундов."

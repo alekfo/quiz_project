@@ -10,6 +10,7 @@ from django.http import Http404, HttpResponse, HttpRequest
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET, require_POST
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from django.db.models import F
@@ -18,6 +19,7 @@ from django.contrib.auth import get_user_model
 from .models import GenerationRequest
 from .forms import GenerationRequestFormWithSeries_id, GenerationRequestForm, QuestionFormSet
 from .prompts import generate_quiz_questions
+from quizzes.limits import MAX_QUESTIONS_PER_ROUND, MAX_ROUNDS_PER_SERIES, ROUND_LIMIT_MESSAGE
 from quizzes.models import QuizSeries, Category
 from quizzes.services import create_quiz_from_any_data
 
@@ -119,6 +121,9 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
     series = None
     if series_id:
         series = get_object_or_404(QuizSeries, pk=series_id, user=request.user)
+        if series.rounds.count() >= MAX_ROUNDS_PER_SERIES:
+            messages.error(request, ROUND_LIMIT_MESSAGE)
+            return redirect("quizzes:quizzes_details", pk=series.pk)
 
     # проверям подтверждение лимита
     if not request.user.email_confirmed:
@@ -218,6 +223,8 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
                 res = generate_quiz_questions(instruction_data)
                 if not isinstance(res, dict) or not res.get("questions"):
                     raise RuntimeError("Claude returned a response without questions")
+                if len(res["questions"]) > MAX_QUESTIONS_PER_ROUND:
+                    raise RuntimeError("Claude returned too many questions")
             except (requests.RequestException, RuntimeError, json.JSONDecodeError) as e:
                 logger.warning("Claude generation failed: %s", e)
                 new_gen_request.status = "failed"
@@ -343,7 +350,8 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
         if not formset.is_valid():
             # Рендерим ту же страницу с bound-формсетом: правки пользователя и
             # ошибки остаются на экране, генерация не теряется.
-            messages.error(request, "Проверьте вопросы: не все поля заполнены корректно.")
+            errors = formset.non_form_errors()
+            messages.error(request, errors[0] if errors else "Проверьте вопросы: не все поля заполнены корректно.")
             return render(request, "ai_generator/temp_ai_quiz.html", context=_review_context(gen_request, formset))
 
         # formset итерируется как список форм. f.cleaned_data - это уже
@@ -365,16 +373,18 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
                 # индекс списка options
                 "correct_index": int(f.cleaned_data["correct_index"]),
             })
-        with transaction.atomic():
-            # UPDATE с условием по статусу вместо gen_request.save(): из двух
-            # одновременных POST (двойной клик, две вкладки) строку обновит только
-            # один - второй дождётся его коммита, получит 0 строк и раунд не создаст.
-            updated = GenerationRequest.objects.filter(
-                pk=gen_request.pk, status="completed"
-            ).update(status="saved")
-            if not updated:
-                raise Http404
-            quiz = create_quiz_from_any_data(gen_request, questions_data, series_id)
+        try:
+            with transaction.atomic():
+                # Условное обновление защищает от двойного сохранения.
+                updated = GenerationRequest.objects.filter(
+                    pk=gen_request.pk, status="completed"
+                ).update(status="saved")
+                if not updated:
+                    raise Http404
+                quiz = create_quiz_from_any_data(gen_request, questions_data, series_id)
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+            return render(request, "ai_generator/temp_ai_quiz.html", context=_review_context(gen_request, formset))
         # Редирект зависит от того, с чем мы имели дело - тем же способом,
         # что и в quizzes.views.QuizCreateView.get_success_url: если это
         # был новый раунд в уже существующей серии - возвращаемся на страницу
