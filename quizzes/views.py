@@ -16,6 +16,7 @@ from django.views.decorators.http import require_safe
 
 from .models import Quiz, AnswerOption, QuizSeries, Question
 from .forms import QuizForm, QuestionFormSet, QuizFormWithSeriesId, QuizSeriesUpdateForm
+from .limits import MAX_ROUNDS_PER_SERIES, ROUND_LIMIT_MESSAGE
 from .media_cleanup import schedule_media_cleanup
 from .media_delivery import question_media_response
 from .media_quota import charge_media_upload
@@ -206,6 +207,32 @@ def _check_media_upload_quota(request, form, question_formset):
     return True
 
 
+def _round_validation_message(form, question_formset):
+    """Возвращает первую причину отказа для красной плашки."""
+    for errors in (form.non_field_errors(), question_formset.non_form_errors()):
+        if errors:
+            return errors[0]
+
+    for field in form:
+        if field.errors:
+            return f"{field.label} — {field.errors[0]}"
+
+    question_number = 0
+    for question_form in question_formset:
+        if question_form.cleaned_data.get("DELETE"):
+            continue
+        question_number += 1
+        location = f"Вопрос {question_number}"
+        errors = question_form.non_field_errors()
+        if errors:
+            return f"{location} — {errors[0]}"
+        for field in question_form:
+            if field.errors:
+                return f"{location}, {field.label} — {field.errors[0]}"
+
+    return "Проверьте ошибки в форме."
+
+
 class QuizCreateView(LoginRequiredMixin, CreateView):
     """
     Одна вьюха на два сценария - создаётся объект model=Quiz (раунд) в обоих
@@ -216,6 +243,15 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
     get_success_url - оба маршрута указывают на один и тот же класс (см. urls.py).
     """
     model = Quiz
+
+    def get(self, request, *args, **kwargs):
+        series_id = self.kwargs.get("series_id")
+        if series_id:
+            series = get_object_or_404(QuizSeries, pk=series_id, user=request.user)
+            if series.rounds.count() >= MAX_ROUNDS_PER_SERIES:
+                messages.error(request, ROUND_LIMIT_MESSAGE)
+                return HttpResponseRedirect(reverse("quizzes:quizzes_details", args=[series.pk]))
+        return super().get(request, *args, **kwargs)
 
     def get_form_class(self):
         if self.kwargs.get("series_id"):
@@ -263,14 +299,23 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
         round_order = series.rounds.count() - минимальный способ пронумеровать
         раунд следующим по порядку без отдельного поля-счётчика на QuizSeries.
         """
+        series_id = self.kwargs.get("series_id", None)
+        round_order = 0
+        if series_id:
+            series = get_object_or_404(
+                QuizSeries.objects.select_for_update(no_key=True),
+                pk=series_id,
+                user=self.request.user,
+            )
+            round_order = series.rounds.count()
+            if round_order >= MAX_ROUNDS_PER_SERIES:
+                messages.error(self.request, ROUND_LIMIT_MESSAGE)
+                return HttpResponseRedirect(reverse("quizzes:quizzes_details", args=[series.pk]))
+
         if not _check_media_upload_quota(self.request, form, question_formset):
             return self.forms_invalid(form, question_formset)
 
-        #получаем или создаем series
-        series_id = self.kwargs.get("series_id", None)
-        if series_id:
-            series = QuizSeries.objects.get(pk=series_id, user=self.request.user)
-        else:
+        if not series_id:
             series = QuizSeries.objects.create(
                 title=form.cleaned_data["title"],
                 user=self.request.user,
@@ -282,7 +327,7 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
         form.instance.type = "by_user"
         form.instance.user = self.request.user
         form.instance.series = series
-        form.instance.round_order = series.rounds.count()
+        form.instance.round_order = round_order
         self.object = form.save()
 
         #ссохраняем все Question из question_formset
@@ -316,10 +361,14 @@ class QuizCreateView(LoginRequiredMixin, CreateView):
         return HttpResponseRedirect(self.get_success_url())
 
     def forms_invalid(self, form, question_formset):
-        """
-        Перенаправляем на начальную html при ошибке валидации обеих форм
-        """
-        messages.error(self.request, "Не удалось создать квиз - проверьте ошибки в форме")
+        """Повторно показывает заполненную форму и причину отказа."""
+        heading = (
+            "Не удалось добавить раунд"
+            if self.kwargs.get("series_id")
+            else "Не удалось создать квиз"
+        )
+        reason = _round_validation_message(form, question_formset)
+        messages.error(self.request, f"{heading}. {reason}")
         return self.render_to_response(
             self.get_context_data(form=form, question_formset=question_formset)
         )
@@ -548,10 +597,9 @@ class RoundUpdateView(LoginRequiredMixin, UpdateView):
         return HttpResponseRedirect(self.get_success_url())
 
     def forms_invalid(self, form, question_formset):
-        """
-        Перенаправляем на начальную html при ошибке валидации обеих форм
-        """
-        messages.error(self.request, "Не удалось обновить квиз - проверьте ошибки в форме")
+        """Повторно показывает заполненную форму и причину отказа."""
+        reason = _round_validation_message(form, question_formset)
+        messages.error(self.request, f"Не удалось сохранить раунд. {reason}")
         return self.render_to_response(
             self.get_context_data(form=form, question_formset=question_formset)
         )

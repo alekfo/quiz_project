@@ -2,6 +2,7 @@ from typing import List
 
 from django import forms
 
+from quizzes.limits import MAX_QUESTIONS_PER_ROUND
 from quizzes.models import Category, QuizSeries
 
 LEVEL_CHOICES = [
@@ -40,7 +41,9 @@ class GenerationRequestFormWithSeries_id(forms.Form):
     # общие поля квиз/раунд (без создания серии)
     subject = forms.CharField(label="Тема раунда", max_length=50)
     round_description_for_ai = forms.CharField(label="Подробности раунда для AI", max_length=255, required=True, widget=forms.Textarea(attrs={"rows": 4}))
-    questions = forms.IntegerField(label="Количество вопросов в раунде", min_value=1)
+    questions = forms.IntegerField(
+        label="Количество вопросов в раунде", min_value=1, max_value=MAX_QUESTIONS_PER_ROUND,
+    )
     level = forms.ChoiceField(label="Уровень сложности вопросов", choices=LEVEL_CHOICES)
     audience = forms.ChoiceField(label="Целевая аудитория раунда", choices=AUDIENCE_CHOICES)
     style = forms.ChoiceField(label="Стиль вопросов раунда", choices=STYLE_CHOICES)
@@ -138,4 +141,6 @@ class QuestionForm(forms.Form):
 # extra=0 - "не добавляй ни одной лишней пустой формы поверх initial".
 # По умолчанию formset_factory добавляет extra=1 лишнюю пустую форму - нам
 # она не нужна, вопросов должно быть ровно столько, сколько сгенерировал AI.
-QuestionFormSet = forms.formset_factory(QuestionForm, extra=0)
+QuestionFormSet = forms.formset_factory(
+    QuestionForm, extra=0, max_num=MAX_QUESTIONS_PER_ROUND, validate_max=True,
+)

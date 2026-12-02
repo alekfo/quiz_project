@@ -1,6 +1,7 @@
 from django import forms
 from django.core import validators
 
+from .limits import MAX_QUESTIONS_PER_ROUND
 from .media_validation import validate_question_media
 from .models import Quiz, Question, QuizSeries, Category
 from users.models import User
@@ -57,11 +58,11 @@ class QuestionForm(forms.ModelForm):
             self.add_error("media", "Выберите замену или удаление вложения.")
         elif upload:
             try:
-                kind, duration_ms = validate_question_media(upload)
+                prepared_upload, kind, duration_ms = validate_question_media(upload)
             except forms.ValidationError as exc:
                 self.add_error("media", exc)
             else:
-                self.instance.media = upload
+                self.instance.media = prepared_upload
                 self.instance.media_kind = kind
                 self.instance.media_duration_ms = duration_ms
         elif remove_media:
@@ -80,10 +81,12 @@ class BaseQuestionFormSet(forms.BaseInlineFormSet):
 
         active_forms = [
             f for f in self.forms
-            if f.has_changed() and not f.cleaned_data.get("DELETE", False)
+            if (f.instance.pk or f.has_changed()) and not f.cleaned_data.get("DELETE", False)
         ]
         if len(active_forms) < 2:
             raise forms.ValidationError("Нужно минимум 2 вопроса")
+        if len(active_forms) > MAX_QUESTIONS_PER_ROUND:
+            raise forms.ValidationError(f"В раунде может быть не больше {MAX_QUESTIONS_PER_ROUND} вопросов.")
 
         all_orders = [f.cleaned_data.get("order") for f in active_forms]
         if len(all_orders) != len(set(all_orders)):
