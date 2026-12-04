@@ -114,6 +114,12 @@ def _question_state(room, *, include_prompt):
                 'quickplay:question_media',
                 kwargs={'pk': room.pk, 'question_id': question['id']},
             )
+    if room.phase == QuickRoom.Phase.QUESTION_OPEN and timezone.now() < room.answers_opened_at:
+        return {
+            'phase': 'question_reading',
+            'question': payload,
+            'answers_opened_at': room.answers_opened_at,
+        }
     if room.phase == QuickRoom.Phase.QUESTION_OPEN or (
         include_prompt and room.phase == QuickRoom.Phase.QUESTION_VERDICT
     ):
@@ -192,6 +198,11 @@ def host_state(room):
     return payload
 
 
+def player_score(player):
+    """Суммирует очки из принятых ответов игрока за всю партию."""
+    return player.answers.aggregate(points=Sum('points_awarded', default=0))['points']
+
+
 def player_state(player):
     """Возвращает игроку состояние вопроса, личный вердикт или результат."""
     payload = _room_state(player.room)
@@ -200,6 +211,7 @@ def player_state(player):
         player_id=player.pk,
         nickname=player.nickname,
         is_ready=player.is_ready,
+        score=player_score(player),
     )
     if player.room.phase in (QuickRoom.Phase.QUESTION_OPEN, QuickRoom.Phase.QUESTION_VERDICT):
         question = current_snapshot_question(player.room)
