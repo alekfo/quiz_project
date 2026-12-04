@@ -3,9 +3,19 @@
 
 {% block title %}{{ initial_state.title|default:"Быстрая игра" }} · QuizCrowd{% endblock %}
 
+{% block head_scripts %}
+    {% if screen == 'invitation' %}
+        <script defer src="{% static 'js/base.js' %}"></script>
+    {% else %}
+        {{ block.super }}
+    {% endif %}
+{% endblock %}
+
 {% block body %}
     <link rel="stylesheet" href="{% static 'css/quickplay.css' %}">
-    <script defer src="{% static 'js/quickplay-qr.js' %}"></script>
+    {% if screen == 'host' %}
+        <script defer src="{% static 'js/quickplay-qr.js' %}"></script>
+    {% endif %}
     <script defer src="{% static 'js/quickplay.js' %}"></script>
     {{ initial_state|json_script:"quickplay-initial" }}
     <section class="quickplay-screen card play-card" id="quickplay"
@@ -16,7 +26,20 @@
             <p id="quickplay-status" class="tag tag-muted" role="status" hidden></p>
         </header>
         <p id="quickplay-error" class="quickplay-error" role="alert" hidden></p>
-        <div id="quickplay-stage"></div>
+        <div id="quickplay-stage">
+            {% if screen == 'invitation' %}
+                {% if initial_state.player_url %}
+                    <a class="btn" href="{{ initial_state.player_url }}">Вернуться к игре</a>
+                {% elif initial_state.can_join %}
+                    <form class="quiz-form" method="post" action="{% url 'quickplay:join' token=invite_token %}">
+                        {% csrf_token %}
+                        <label for="quickplay-nickname">Игровой ник</label>
+                        <input id="quickplay-nickname" name="nickname" maxlength="50" required>
+                        <button class="btn btn-primary btn-lg" type="submit">Войти в игру</button>
+                    </form>
+                {% endif %}
+            {% endif %}
+        </div>
         <div id="quickplay-media" hidden></div>
         <div id="quickplay-controls"></div>
         <noscript><p>Для быстрой игры нужен JavaScript.</p></noscript>
