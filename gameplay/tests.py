@@ -756,7 +756,6 @@ class AnswerRulesTests(SoloTestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(b"".join(response.streaming_content), b"media fixture")
-                response.close()
 
             self.assertEqual(outsider.get(author_url).status_code, 404)
             self.assertEqual(outsider.get(media_url).status_code, 403)

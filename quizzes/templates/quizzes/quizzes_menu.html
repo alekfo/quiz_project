@@ -21,6 +21,11 @@
                     </svg>
                     Создать с AI
                 </a>
+                {% if active_quick_room_id %}
+                    <a class="btn" href="{% url 'quickplay:host_room' pk=active_quick_room_id %}">
+                        Вернуться в быструю игру
+                    </a>
+                {% endif %}
             </div>
         {% else %}
             <h1>Квизы, которые придумываете вы</h1>
