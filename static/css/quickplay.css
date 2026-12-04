@@ -27,6 +27,23 @@
     display: none !important;
 }
 
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] .quickplay-header,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] .quickplay-error,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-media,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-controls {
+    display: none;
+}
+
+.quickplay-screen .timer-fill {
+    background-color: var(--timer-color);
+}
+
+@supports not (color: color-mix(in srgb, red, white)) {
+    .quickplay-screen .timer.is-danger {
+        --timer-color: var(--color-error);
+    }
+}
+
 .quickplay-screen:fullscreen,
 .quickplay-screen.is-presenting {
     box-sizing: border-box;
