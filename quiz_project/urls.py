@@ -28,6 +28,7 @@ urlpatterns = [
     path('users/', include('users.urls')),
     path('gameplay/', include('gameplay.urls')),
     path('multiplayer/', include('multiplayer.urls')),
+    path('quickplay/', include('quickplay.urls')),
     path('social/', include('social.urls')),
     # Рейтинг: публичная таблица и личные места авторизованного посетителя.
     path('statistics/', include('quiz_statistics.urls')),

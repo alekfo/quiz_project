@@ -124,6 +124,12 @@
                     {% endif %}
                 </form>
             {% endif %}
+            {% if can_start_quickplay %}
+                <form method="post" action="{% url 'quickplay:start' pk=series.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-lg">Играть с друзьями</button>
+                </form>
+            {% endif %}
             {% if active_solo_run %}
                 <a class="btn btn-danger" href="{% url 'gameplay:finish_solo' pk=active_solo_run.pk %}">
                     <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
