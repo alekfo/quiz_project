@@ -22,6 +22,7 @@ from .media_delivery import question_media_response
 from .media_quota import charge_media_upload
 from gameplay.services import is_room_player
 from multiplayer.models import Room
+from quickplay.state import active_host_room_id
 from social.services import get_like_context, get_save_context
 from quiz_statistics.selectors import (
     get_author_quiz_stats,
@@ -36,9 +37,10 @@ from quiz_statistics.models import RoundParticipation
 logger = logging.getLogger(__name__)
 
 def menu(request: HttpRequest):
-
+    """Показывает витрину квизов и ссылки на активные комнаты пользователя."""
     context = {}
     if request.user.is_authenticated:
+        context["active_quick_room_id"] = active_host_room_id(request.user)
         context["rooms"] = Room.objects.filter(
             room_players__user=request.user,
             status__in=["waiting", "in_progress"]
@@ -101,8 +103,10 @@ class QuizPreviewView(LoginRequiredMixin, DetailView):
     template_name = "quizzes/quizseries_preview.html"
 
     def get_context_data(self, **kwargs):
+        """Добавляет данные квиза для превью, запуска и личного прогресса."""
         context = super().get_context_data(**kwargs)
         context["nums_of_rounds"] = self.object.rounds.count()
+        context["can_start_quickplay"] = self.object.rounds.filter(questions__isnull=False).exists()
         # Рейтинг: общий показатель квиза и личный статус каждого раунда.
         context["public_stats"] = get_series_card_stats([self.object.pk])[self.object.pk]
         context["personal_progress"] = None

@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'multiplayer.apps.MultiplayerConfig',
     'social.apps.SocialConfig',
     'quiz_statistics.apps.QuizStatisticsConfig',
+    'quickplay.apps.QuickplayConfig',
 
 ]
 
@@ -217,6 +218,11 @@ LOGGING = {
         },
     },
     'loggers': {
+        'quickplay.management.commands.cleanup_quickplay': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
         'gameplay': {
                     'handlers': ['console'],
                     'level': 'DEBUG' if DEBUG else 'INFO',

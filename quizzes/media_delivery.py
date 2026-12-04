@@ -4,6 +4,8 @@ from urllib.parse import quote
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse
 
+from .storage import QuestionMediaStorage
+
 
 CONTENT_TYPES = {
     ".jpg": "image/jpeg",
@@ -17,20 +19,24 @@ CONTENT_TYPES = {
 
 def question_media_response(question):
     """Отдаёт вложение после проверки доступа вызывающей вьюхой."""
-    if not question.media:
+    return question_media_response_by_name(question.media.name, storage=question.media.storage)
+
+
+def question_media_response_by_name(filename, *, storage=None):
+    """Отдаёт приватный файл вопроса по имени после проверки доступа вызывающей вьюхой."""
+    if not filename or Path(filename).name != filename:
         raise Http404
-    content_type = CONTENT_TYPES.get(Path(question.media.name).suffix.lower())
+    content_type = CONTENT_TYPES.get(Path(filename).suffix.lower())
     if content_type is None:
         raise Http404
     if settings.QUESTION_MEDIA_USE_NGINX:
-        filename = question.media.name
-        if Path(filename).name != filename:
-            raise Http404
         response = HttpResponse(content_type=content_type)
         response["X-Accel-Redirect"] = f"/_quiz_question_media/{quote(filename, safe='')}"
     else:
+        if storage is None:
+            storage = QuestionMediaStorage()
         try:
-            source = question.media.open("rb")
+            source = storage.open(filename, "rb")
         except FileNotFoundError as exc:
             raise Http404 from exc
         response = FileResponse(source, content_type=content_type)
