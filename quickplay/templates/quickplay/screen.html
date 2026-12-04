@@ -38,7 +38,7 @@
                 {% elif initial_state.can_join %}
                     <form class="quiz-form" method="post" action="{% url 'quickplay:join' token=invite_token %}">
                         {% csrf_token %}
-                        <label for="quickplay-nickname">Игровой ник</label>
+                        <label for="quickplay-nickname">Придумайте имя</label>
                         <input id="quickplay-nickname" name="nickname" maxlength="50" required>
                         <button class="btn btn-primary btn-lg" type="submit">Войти в игру</button>
                     </form>

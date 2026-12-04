@@ -386,6 +386,10 @@
 
     function renderHost() {
         const phase = state.phase;
+        if (phase === 'question_reading' && state.question) {
+            stage.append(element('h2', state.question.text));
+            return;
+        }
         if (phase === 'lobby') {
             const hasPlayers = state.players.some(player => player.status === 'active');
             stage.append(invitationCard(state.invite_url));
@@ -419,9 +423,7 @@
             paintTimer();
             if (question.fact) stage.append(element('p', question.fact));
             paintPlayers();
-            if (phase === 'question_reading') {
-                stage.append(element('p', 'Варианты появятся автоматически.'));
-            } else if (phase === 'question_media') {
+            if (phase === 'question_media') {
                 addActions(controls, button('Продолжить без медиа', () => act(path + 'media/finish/')));
             } else if (phase === 'question_open') {
                 addActions(controls, button('Закрыть вопрос', () => confirmAction('Закрыть приём ответов?',
@@ -598,7 +600,7 @@
             addActions(stage, link('Вернуться к игре', state.player_url));
         } else if (state.can_join || state.can_rejoin) {
             const form = element('form', undefined, 'quiz-form');
-            const label = element('label', state.can_join ? 'Игровой ник' : 'Ваш прежний игровой ник');
+            const label = element('label', state.can_join ? 'Придумайте имя' : 'Ваш прежний игровой ник');
             const input = element('input');
             input.id = 'quickplay-nickname';
             input.name = 'nickname';
@@ -634,6 +636,7 @@
         stage.replaceChildren();
         controls.replaceChildren();
         timer = null;
+        root.dataset.phase = state.phase;
         status.hidden = false;
         status.textContent = phases[state.phase] || 'Быстрая игра';
         if (state.title) title.textContent = state.title;
