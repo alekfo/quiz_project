@@ -11,6 +11,7 @@
     const controls = document.querySelector('#quickplay-controls');
     const title = document.querySelector('#quickplay-title');
     const status = document.querySelector('#quickplay-status');
+    const scoreValue = document.querySelector('#quickplay-score');
     const error = document.querySelector('#quickplay-error');
     const dialog = document.querySelector('#quickplay-confirm');
     const csrf = document.querySelector('#quickplay-csrf input').value;
@@ -19,6 +20,7 @@
     const phases = {
         lobby: 'Лобби',
         round_ready: 'Готовность к раунду',
+        question_reading: 'Чтение вопроса',
         question_media: 'Показ вопроса',
         question_open: 'Приём ответов',
         question_verdict: 'Вердикт',
@@ -36,7 +38,9 @@
     let timer;
     let selectedOption = null;
     let mediaKey = '';
-    let verdictKey = '';
+    let pendingAnswerQuestion = null;
+    let verdictAnimationTimeout;
+    let scoreRevision = 0;
     let invitationRequest = null;
     let claimed = false;
     let claimInProgress = false;
@@ -254,11 +258,18 @@
         const list = element('ul', undefined, 'quickplay-list');
         for (const player of state.players || []) {
             const row = element('li');
-            let label = player.nickname;
-            if (player.status === 'excluded') label += ' · исключён';
-            else if (state.phase === 'round_ready') label += player.is_ready ? ' · готов' : ' · ждём готовности';
-            else if (state.phase === 'question_open') label += player.has_answered ? ' · ответил' : ' · ждём ответа';
-            row.append(element('span', label));
+            const label = element('span', player.nickname, 'players-status-name');
+            row.append(label);
+            if (player.status === 'excluded') {
+                row.append(element('span', 'Исключён', 'tag tag-muted'));
+            } else if (state.phase === 'round_ready') {
+                row.append(element('span', player.is_ready ? 'Готов' : 'Ждём готовности',
+                    player.is_ready ? 'tag tag-success' : 'tag tag-muted'));
+            } else if (state.phase === 'question_open' || state.phase === 'question_verdict') {
+                const waiting = state.phase === 'question_open' ? 'Думает' : 'Пропустил';
+                row.append(element('span', player.has_answered ? 'Ответил' : waiting,
+                    player.has_answered ? 'tag tag-success' : 'tag tag-muted'));
+            }
             if (player.status === 'active') {
                 row.append(button('Исключить', () => confirmAction(`Исключить игрока «${player.nickname}»?`,
                     () => act(`players/${player.id}/exclude/`)), 'btn-ghost'));
@@ -293,25 +304,47 @@
 
     function paintTimer() {
         if (state.phase !== 'question_open' || !state.answer_deadline) return;
-        const label = element('p');
-        const progress = element('progress');
-        progress.setAttribute('aria-label', 'Осталось времени на ответ');
-        progress.max = Math.max(1, state.round?.time_limit_seconds || 1);
-        timer = {label, progress, deadline: Date.parse(state.answer_deadline)};
-        stage.append(label, progress);
+        const container = element('div', undefined, 'timer');
+        const track = element('div', undefined, 'timer-track');
+        const fill = element('span', undefined, 'timer-fill');
+        const label = element('span', undefined, 'timer-seconds');
+        const limit = Math.max(1, state.round?.time_limit_seconds || 1);
+        track.setAttribute('role', 'progressbar');
+        track.setAttribute('aria-label', 'Оставшееся время, секунд');
+        track.setAttribute('aria-valuemin', '0');
+        track.setAttribute('aria-valuemax', String(limit));
+        track.append(fill);
+        container.append(track, label);
+        timer = {container, track, fill, label, limit, deadline: Date.parse(state.answer_deadline)};
+        stage.append(container);
         tickTimer();
     }
 
     function tickTimer() {
+        if (state?.phase === 'question_reading' && Date.now() >= Date.parse(state.answers_opened_at)) {
+            refreshQuestionState();
+        }
         if (!timer) return;
         const remaining = Math.max(0, (timer.deadline - Date.now()) / 1000);
-        timer.label.textContent = `Осталось ${Math.ceil(remaining)} с`;
-        timer.progress.value = remaining;
-        if (remaining === 0 && Date.now() >= deadlineRefreshAt) {
-            deadlineRefreshAt = Date.now() + 1250;
-            if (socket?.readyState === WebSocket.OPEN) socket.send('refresh');
-            else refresh();
+        const share = Math.min(1, remaining / timer.limit);
+        const seconds = Math.ceil(remaining);
+        timer.fill.style.width = `${share * 100}%`;
+        timer.container.classList.toggle('is-warning', share <= .5 && share > .25);
+        timer.container.classList.toggle('is-danger', share <= .25);
+        timer.container.classList.toggle('is-ending', remaining > 0 && seconds <= 5);
+        if (seconds !== timer.seconds) {
+            timer.seconds = seconds;
+            timer.label.textContent = `${seconds} с`;
+            timer.track.setAttribute('aria-valuenow', String(Math.min(timer.limit, seconds)));
         }
+        if (remaining === 0) refreshQuestionState();
+    }
+
+    function refreshQuestionState() {
+        if (revoked || Date.now() < deadlineRefreshAt) return;
+        deadlineRefreshAt = Date.now() + 1250;
+        if (socket?.readyState === WebSocket.OPEN) socket.send('refresh');
+        else refresh();
     }
 
     function paintMedia() {
@@ -362,9 +395,8 @@
                 act('begin/');
             }, 'btn-primary btn-lg', !hasPlayers));
         } else if (phase === 'round_ready') {
-            rules();
             if (state.invite_url) {
-                const details = element('details', undefined, 'disclosure');
+                const details = element('details', undefined, 'disclosure quickplay-invite-disclosure');
                 details.open = invitationExpanded;
                 details.addEventListener('toggle', () => {
                     if (details.isConnected) invitationExpanded = details.open;
@@ -372,6 +404,7 @@
                 details.append(element('summary', 'Показать приглашение', 'btn'), invitationCard(state.invite_url));
                 stage.append(details);
             }
+            rules();
             paintPlayers();
             paintTransfers();
             if (state.overall_standings) standings(state.overall_standings, 'Общая таблица');
@@ -386,7 +419,9 @@
             paintTimer();
             if (question.fact) stage.append(element('p', question.fact));
             paintPlayers();
-            if (phase === 'question_media') {
+            if (phase === 'question_reading') {
+                stage.append(element('p', 'Варианты появятся автоматически.'));
+            } else if (phase === 'question_media') {
                 addActions(controls, button('Продолжить без медиа', () => act(path + 'media/finish/')));
             } else if (phase === 'question_open') {
                 addActions(controls, button('Закрыть вопрос', () => confirmAction('Закрыть приём ответов?',
@@ -436,9 +471,13 @@
         form.append(options, submit);
         form.addEventListener('submit', event => {
             event.preventDefault();
-            if (selectedOption !== null) act(`question/${question.id}/answer/`, {option_id: selectedOption}, verdict => {
-                if (state.question?.id === question.id && !state.verdict) applyState({...state, verdict});
+            if (selectedOption === null || busy) return;
+            pendingAnswerQuestion = question.id;
+            act(`question/${question.id}/answer/`, {option_id: selectedOption}, ({score, ...verdict}) => {
+                if (state.question?.id === question.id && !state.verdict) applyState({...state, score, verdict});
                 refresh();
+            }).finally(() => {
+                if (pendingAnswerQuestion === question.id) pendingAnswerQuestion = null;
             });
         });
         stage.append(form);
@@ -446,13 +485,60 @@
 
     function paintVerdict() {
         const verdict = state.verdict;
-        const key = `${state.question.id}:${verdict.option_id || 'skipped'}`;
-        const panel = element('div', undefined, `card quickplay-verdict${key !== verdictKey ? ' is-new' : ''}`);
-        verdictKey = key;
-        panel.append(element('h2', verdict.is_skipped ? 'Вопрос пропущен' : verdict.is_correct ? 'Верно!' : 'Неверно'));
-        panel.append(element('p', `Очки за ответ: ${verdict.points_awarded}`));
-        if (verdict.fact) panel.append(element('p', verdict.fact));
+        const result = verdict.is_skipped ? 'is-timeout' : verdict.is_correct ? 'is-correct' : 'is-wrong';
+        const panel = element('div', undefined, `verdict ${result}`);
+        panel.setAttribute('role', 'status');
+        const icon = element('span', verdict.is_skipped ? '⏱' : verdict.is_correct ? '✓' : '✗', 'verdict-icon');
+        icon.setAttribute('aria-hidden', 'true');
+        const title = element('p', verdict.is_skipped ? 'Вопрос пропущен ' : verdict.is_correct ? 'Верно! ' : 'Неверно ', 'verdict-title');
+        title.append(element('span', `+${verdict.points_awarded}`, 'verdict-points'));
+        panel.append(icon, title);
         stage.append(panel);
+        if (verdict.fact) {
+            const fact = element('aside', undefined, 'play-fact');
+            fact.append(element('h3', 'Любопытный факт', 'play-fact-title'), element('p', verdict.fact));
+            stage.append(fact);
+        }
+        if (!verdict.is_skipped && pendingAnswerQuestion === state.question.id) {
+            pendingAnswerQuestion = null;
+            root.classList.add('is-revealed', verdict.is_correct ? 'is-flash-correct' : 'is-flash-wrong');
+            clearTimeout(verdictAnimationTimeout);
+            verdictAnimationTimeout = setTimeout(clearVerdictAnimation, 1100);
+            if (verdict.is_correct && verdict.points_awarded > 0) animateScore(verdict.points_awarded);
+        }
+    }
+
+    function animateScore(points) {
+        if (!scoreValue || !Number.isFinite(state.score) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+        const total = state.score;
+        const start = Math.max(0, total - points);
+        const animationRevision = scoreRevision;
+        const chip = element('span', `+${points}`, 'score-gain');
+        chip.setAttribute('aria-hidden', 'true');
+        scoreValue.classList.remove('is-flash');
+        scoreValue.textContent = start;
+        scoreValue.before(chip);
+        chip.addEventListener('animationend', () => chip.remove(), {once: true});
+        setTimeout(() => chip.remove(), 2600);
+
+        setTimeout(() => {
+            const startedAt = performance.now();
+            function step(now) {
+                if (scoreRevision !== animationRevision) return;
+                const progress = Math.min((now - startedAt) / 700, 1);
+                const eased = 1 - (1 - progress) ** 3;
+                scoreValue.textContent = Math.round(start + (total - start) * eased);
+                if (progress < 1) requestAnimationFrame(step);
+                else scoreValue.classList.add('is-flash');
+            }
+            requestAnimationFrame(step);
+        }, 400);
+    }
+
+    function clearVerdictAnimation() {
+        root.classList.remove('is-revealed', 'is-flash-correct', 'is-flash-wrong');
     }
 
     function renderPlayer() {
@@ -463,6 +549,8 @@
             rules();
             addActions(controls, button(state.is_ready ? 'Вы готовы' : 'Готов', () =>
                 act('ready/', {round_index: state.round_index}), 'btn-primary btn-lg', state.is_ready));
+        } else if (phase === 'question_reading') {
+            stage.append(element('p', 'Прочитайте вопрос на общем экране.'));
         } else if (phase === 'question_media') {
             stage.append(element('p', 'Смотрите или слушайте вопрос на общем экране.'));
         } else if (state.verdict) {
@@ -565,6 +653,11 @@
         if (state?.question?.id !== payload.question?.id) {
             selectedOption = null;
             deadlineRefreshAt = 0;
+            clearVerdictAnimation();
+        }
+        if (scoreValue && Number.isFinite(payload.score) && state?.score !== payload.score) {
+            scoreRevision++;
+            scoreValue.textContent = payload.score;
         }
         state = payload;
         render();

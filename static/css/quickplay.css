@@ -65,6 +65,10 @@
     margin-block: 1rem;
 }
 
+.quickplay-invite-disclosure {
+    margin-block-end: 1rem;
+}
+
 .quickplay-invite canvas {
     width: min(100%, 16rem);
     height: auto;
@@ -121,11 +125,6 @@
     font-weight: 700;
 }
 
-.quickplay-screen progress {
-    width: 100%;
-    accent-color: var(--color-accent);
-}
-
 .quickplay-screen img,
 .quickplay-screen video {
     display: block;
@@ -144,17 +143,4 @@
 
 .quickplay-screen dialog::backdrop {
     background: rgb(0 0 0 / .55);
-}
-
-.quickplay-verdict.is-new {
-    animation: quickplay-verdict-in .24s ease-out;
-}
-
-@keyframes quickplay-verdict-in {
-    from { opacity: 0; transform: translateY(.35rem); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .quickplay-verdict.is-new { animation: none; }
 }

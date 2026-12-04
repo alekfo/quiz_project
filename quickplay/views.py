@@ -49,6 +49,7 @@ from .state import (
     get_invited_room,
     get_player_for_session,
     host_state,
+    player_score,
     player_state,
 )
 
@@ -457,7 +458,9 @@ def answer(request, token, question_id):
     if accepted is None:
         return JsonResponse({'error': 'Время на ответ истекло.'}, status=409)
 
-    return JsonResponse(answer_verdict(accepted, fact=fact))
+    payload = answer_verdict(accepted, fact=fact)
+    payload['score'] = player_score(accepted.player)
+    return JsonResponse(payload)
 
 
 @login_required

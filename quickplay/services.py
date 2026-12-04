@@ -13,6 +13,7 @@ from .snapshots import build_snapshot, current_snapshot_question
 
 ROOM_LIFETIME = timedelta(hours=24)
 REJOIN_REQUEST_LIFETIME = timedelta(minutes=5)
+QUESTION_READING_TIME = timedelta(seconds=5)
 
 
 class ActiveQuickRoomExists(Exception):
@@ -329,7 +330,7 @@ def _set_answer_window(room, *, now):
 
 
 def _show_question(room, *, question_index, now):
-    """Назначает вопрос из снимка и открывает ответы сразу, если медиа отсутствует."""
+    """Назначает вопрос и откладывает открытие ответов для чтения текста."""
     current_round = room.snapshot['rounds'][room.current_round_index]
     question = current_round['questions'][question_index]
     room.current_question_index = question_index
@@ -338,7 +339,7 @@ def _show_question(room, *, question_index, now):
         room.answers_opened_at = None
         room.answer_deadline = None
     else:
-        _set_answer_window(room, now=now)
+        _set_answer_window(room, now=now + QUESTION_READING_TIME)
     room.expires_at = now + ROOM_LIFETIME
     room.save(update_fields=[
         'current_question_index', 'phase', 'answers_opened_at', 'answer_deadline', 'expires_at',
@@ -454,7 +455,7 @@ def submit_answer(*, invite_token, session_binding, question_id, option_id):
             return None, ''
     if previous_answer is not None:
         return previous_answer, question['fact']
-    if room.phase != QuickRoom.Phase.QUESTION_OPEN:
+    if room.phase != QuickRoom.Phase.QUESTION_OPEN or now < room.answers_opened_at:
         raise RoomPhaseConflict
 
     option = next((option for option in question['options'] if option['id'] == option_id), None)
@@ -491,7 +492,7 @@ def close_question(*, host, room_id, question_id):
         raise RoomPhaseConflict
     if room.phase == QuickRoom.Phase.QUESTION_VERDICT:
         return room
-    if room.phase != QuickRoom.Phase.QUESTION_OPEN:
+    if room.phase != QuickRoom.Phase.QUESTION_OPEN or now < room.answers_opened_at:
         raise RoomPhaseConflict
 
     room.phase = QuickRoom.Phase.QUESTION_VERDICT
