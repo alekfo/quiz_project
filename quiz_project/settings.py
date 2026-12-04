@@ -218,6 +218,11 @@ LOGGING = {
         },
     },
     'loggers': {
+        'quickplay.views': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
         'quickplay.management.commands.cleanup_quickplay': {
             'handlers': ['console'],
             'level': 'INFO',

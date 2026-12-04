@@ -1,5 +1,6 @@
+import logging
 import uuid
-from time import time
+from time import perf_counter, time
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -54,6 +55,7 @@ from .state import (
 
 JOIN_ATTEMPTS_PER_MINUTE = 60
 REJOIN_ATTEMPTS_PER_MINUTE = 30
+logger = logging.getLogger(__name__)
 
 
 def _screen_response(request, *, screen, state, token=None):
@@ -114,7 +116,11 @@ def player_room(request, token):
         )
     except QuickPlayer.DoesNotExist as exc:
         raise Http404 from exc
-    return _screen_response(request, screen='player', state=player_state(player), token=token)
+    response = _screen_response(request, screen='player', state=player_state(player), token=token)
+    if 'text/html' in request.headers.get('Accept', ''):
+        logger.info('Экран игрока Quickplay: room_id=%s player_id=%s phase=%s',
+                    player.room_id, player.pk, player.room.phase)
+    return response
 
 
 @require_safe
@@ -122,9 +128,13 @@ def player_room(request, token):
 @ensure_csrf_cookie
 def invitation(request, token):
     """Выдаёт гостю состояние приглашения и CSRF-cookie для входа или переноса."""
+    is_html = 'text/html' in request.headers.get('Accept', '')
+    started_at = perf_counter()
     try:
         room = get_invited_room(token)
     except QuickRoom.DoesNotExist as exc:
+        if is_html:
+            logger.info('Приглашение Quickplay недоступно: status=404')
         raise Http404 from exc
 
     player_url = None
@@ -145,7 +155,15 @@ def invitation(request, token):
         'can_rejoin': room.phase == QuickRoom.Phase.ROUND_READY,
         'player_url': player_url,
     }
-    return _screen_response(request, screen='invitation', state=state, token=token)
+    response = _screen_response(request, screen='invitation', state=state, token=token)
+    if is_html:
+        logger.info(
+            'Открыто приглашение Quickplay: room_id=%s phase=%s can_join=%s '
+            'can_rejoin=%s has_player=%s elapsed_ms=%.1f',
+            room.pk, room.phase, state['can_join'], state['can_rejoin'],
+            player_url is not None, (perf_counter() - started_at) * 1000,
+        )
+    return response
 
 
 @login_required
@@ -183,6 +201,18 @@ def _invitation_retry_after(request, *, action, limit):
     return None
 
 
+def _join_error(request, token, *, reason, message, status, errors=None, headers=None):
+    """Показывает ошибку входа на приглашении или возвращает её как JSON."""
+    is_html = 'text/html' in request.headers.get('Accept', '')
+    logger.info('Вход в Quickplay отклонён: reason=%s mode=%s status=%s',
+                reason, 'html' if is_html else 'json', 302 if is_html else status)
+    if is_html:
+        messages.error(request, message)
+        return redirect('quickplay:invitation', token=token)
+    payload = {'errors': errors} if errors is not None else {'error': message}
+    return JsonResponse(payload, status=status, headers=headers)
+
+
 @require_POST
 def join(request, token):
     """Принимает ник по приглашению и сохраняет привязку игрока к сессии."""
@@ -190,15 +220,18 @@ def join(request, token):
         request, action='join', limit=JOIN_ATTEMPTS_PER_MINUTE,
     )
     if retry_after is not None:
-        return JsonResponse(
-            {'error': 'Слишком много попыток входа. Попробуйте позже.'},
+        return _join_error(
+            request, token,
+            reason='rate_limited',
+            message='Слишком много попыток входа. Попробуйте позже.',
             status=429,
             headers={'Retry-After': str(retry_after)},
         )
 
     form = JoinForm(request.POST)
     if not form.is_valid():
-        return JsonResponse({'errors': form.errors}, status=400)
+        return _join_error(request, token, reason='invalid_nickname', message='Введите допустимый игровой ник.',
+                           status=400, errors=form.errors)
 
     session_key = f'quickplay_player_{token}'
     try:
@@ -209,18 +242,24 @@ def join(request, token):
             session_binding=request.session.get(session_key),
         )
     except (QuizSeries.DoesNotExist, QuickRoom.DoesNotExist) as exc:
+        logger.info('Вход в Quickplay отклонён: reason=room_unavailable status=404')
         raise Http404 from exc
     except RoomPhaseConflict:
-        return JsonResponse({'error': 'Набор игроков закрыт.'}, status=409)
+        return _join_error(request, token, reason='lobby_closed', message='Набор игроков закрыт.', status=409)
     except RoomFull:
-        return JsonResponse({'error': 'В комнате уже 20 игроков.'}, status=409)
+        return _join_error(request, token, reason='room_full', message='В комнате уже 20 игроков.', status=409)
     except NicknameTaken:
-        return JsonResponse({'error': 'Этот ник уже занят.'}, status=409)
+        return _join_error(request, token, reason='nickname_taken', message='Этот ник уже занят.', status=409)
 
     request.session[session_key] = {
         'player_id': player.pk,
         'access_version': player.access_version,
     }
+    is_html = 'text/html' in request.headers.get('Accept', '')
+    logger.info('Игрок вошёл в Quickplay: room_id=%s player_id=%s mode=%s',
+                player.room_id, player.pk, 'html' if is_html else 'json')
+    if is_html:
+        return redirect('quickplay:player_room', token=token)
     return JsonResponse({'player_id': player.pk, 'nickname': player.nickname})
 
 
