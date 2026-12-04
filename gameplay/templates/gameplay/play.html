@@ -13,7 +13,7 @@
     <article id="play-main" class="card play-card"
              data-question-id="{{ current_question.pk }}"
              {% if mode == "multiplayer" %}data-session-socket="/ws/gameplay/session/{{ current_session.pk }}/"{% endif %}
-             {% if role == "player" and not already_answered %}data-remaining="{{ remaining_seconds }}" data-time-limit="{{ current_session.quiz.time_limit_seconds }}"{% endif %}>
+             {% if role == "player" and not already_answered and remaining_seconds is not None %}data-remaining="{{ remaining_seconds }}" data-time-limit="{{ current_session.quiz.time_limit_seconds }}"{% endif %}>
 
         <header class="play-header">
             <div class="play-progress">
@@ -44,8 +44,10 @@
             </div>
         </header>
 
+        <div class="play-layout">
+        <div class="play-content">
         {# полоса времени - только у игрока, пока он не ответил; ширину и цвет ведёт play.js #}
-        {% if role == "player" and not already_answered %}
+        {% if role == "player" and not already_answered and remaining_seconds is not None %}
             <div class="timer" id="timer">
                 <div class="timer-track" role="progressbar" aria-label="Оставшееся время, секунд"
                      aria-valuemin="0" aria-valuemax="{{ current_session.quiz.time_limit_seconds }}" aria-valuenow="{{ remaining_seconds }}">
@@ -57,10 +59,14 @@
 
         <h1 class="play-question">{{ current_question.text }}</h1>
 
+        {% if question_media %}
+            {% include "gameplay/_question_media.html" %}
+        {% endif %}
+
         {% if role == "host_observer" %}
             {# ведущий не отвечает: варианты без выбора, верный подсвечен. is_correct выводится только в этой ветке #}
             <ul class="option-list">
-                {% for option in current_question.options.all %}
+                {% for option in question_options %}
                     <li class="option-card is-static{% if option.is_correct %} is-correct{% endif %}">
                         <span class="option-key" aria-hidden="true">{{ forloop.counter }}</span>
                         <span class="option-text">
@@ -81,18 +87,30 @@
             {% elif current_answer.is_skipped %}
                 <div class="verdict is-timeout" role="status">
                     <span class="verdict-icon" aria-hidden="true">⏱</span>
-                    <p class="verdict-title">Время вышло</p>
+                    <p class="verdict-title">{% if current_answer.media_failed %}Медиа недоступно{% else %}Время вышло{% endif %} <span class="verdict-points">+0</span></p>
                 </div>
             {% else %}
                 <div class="verdict is-wrong" role="status">
                     <span class="verdict-icon" aria-hidden="true">✗</span>
-                    <p class="verdict-title">Неверно</p>
+                    <p class="verdict-title">Неверно <span class="verdict-points">+0</span></p>
                 </div>
             {% endif %}
 
+            {% if rating_reason and rating_reason != "training" %}
+                <p class="quiz-preview-note" role="status">
+                    {% if rating_reason == "correct" %}Рейтинг игрока: <strong>+{{ rating_gained }}</strong>
+                    {% elif rating_reason == "own" %}За свой квиз рейтинг не начисляется.
+                    {% elif rating_reason == "timeout" %}Рейтинг: +0 — время вышло.
+                    {% elif rating_reason == "skipped" %}Рейтинг: +0 — вопрос пропущен.
+                    {% elif rating_reason == "incorrect" %}Рейтинг: +0 — неверный ответ.
+                    {% elif rating_reason == "abandoned" %}Рейтинг не начислен: участие прервано.{% endif %}
+                </p>
+            {% endif %}
+
             {# верный вариант при ошибке не показываем (решение пользователя) - только выбранный #}
+            {% if question_options %}
             <ul class="option-list">
-                {% for option in current_question.options.all %}
+                {% for option in question_options %}
                     <li class="option-card is-static{% if option.pk == current_answer.chosen_option_id %} is-chosen{% endif %}">
                         <span class="option-key" aria-hidden="true">{{ forloop.counter }}</span>
                         <span class="option-text">
@@ -102,8 +120,9 @@
                     </li>
                 {% endfor %}
             </ul>
+            {% endif %}
 
-        {% else %}
+        {% elif question_options %}
             {% comment %}
                 С HTMX ответ уходит без перезагрузки: HTMX проходит по редиректу на GET play и подменяет #play-main
                 целиком. Без JS - обычная отправка формы.
@@ -114,7 +133,7 @@
                 {% csrf_token %}
                 <fieldset class="option-list">
                     <legend class="visually-hidden">Варианты ответа</legend>
-                    {% for option in current_question.options.all %}
+                    {% for option in question_options %}
                         <label class="option-card" for="option_{{ option.pk }}">
                             <input class="option-input" type="radio" name="chosen_option_id" value="{{ option.pk }}" id="option_{{ option.pk }}">
                             <span class="option-key" aria-hidden="true">{{ forloop.counter }}</span>
@@ -136,17 +155,23 @@
             </section>
         {% endif %}
 
+        </div>
         {% if mode == "multiplayer" %}
             {% include "gameplay/_players_status.html" %}
         {% endif %}
+        </div>
 
-        {% if can_advance %}
+        {% if can_advance or can_force_advance %}
             {# у ведущего в мультиплеере, пока ответили не все, кнопка - «Пропустить ожидание» с подтверждением (play.js) #}
             <form method="post" id="next-form" class="play-next" action="{% url 'gameplay:next_question' pk=current_session.pk %}"
                   {% if mode == "multiplayer" %}data-host data-all-answered="{{ all_answered|yesno:'true,false' }}"
-                  data-answered="{{ answered_count }}" data-participants="{{ participants_count }}"{% endif %}>
+                  data-answered="{{ answered_count }}" data-participants="{{ participants_count }}"{% endif %}
+                  {% if question_media and mode == "multiplayer" %}data-media-next data-refresh-at="{{ refresh_at|default_if_none:'' }}"{% endif %}>
                 {% csrf_token %}
                 <input type="hidden" name="question_id" value="{{ current_question.pk }}">
+                {% if question_media and mode == "multiplayer" %}
+                    <input type="hidden" name="force" value="0">
+                {% endif %}
                 <button class="btn btn-primary btn-lg" id="next-button" type="submit"
                         data-label-next="{% if is_last_question %}К результатам{% else %}Следующий вопрос{% endif %}">
                     {% if mode == "multiplayer" and not all_answered %}
