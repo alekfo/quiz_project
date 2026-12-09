@@ -72,15 +72,16 @@ def validate_question_media(upload):
 
 
 def _validate_image(upload, expected_format):
-    """Проверяет фото или сохраняет первый кадр MPO как обычный JPEG."""
+    """Проверяет фото и обрабатывает MPO и WebP, загруженные с расширением JPEG."""
     try:
         with Image.open(upload) as image:
             if expected_format == "JPEG" and image.format == "MPO":
                 logger.info("Распознано фото MPO, сохраняем первый кадр как JPEG")
                 return _save_as_jpeg(upload.name, image)
 
+            webp_with_jpeg_suffix = expected_format == "JPEG" and image.format == "WEBP"
             is_animated = getattr(image, "is_animated", False)
-            if image.format != expected_format or is_animated:
+            if is_animated or (image.format != expected_format and not webp_with_jpeg_suffix):
                 logger.info(
                     "Фото отклонено: ожидался формат=%s, распознан формат=%s, "
                     "анимация=%s, ширина=%s, высота=%s",
@@ -93,6 +94,13 @@ def _validate_image(upload, expected_format):
         upload.seek(0)
         with Image.open(upload) as image:
             image.load()
+        if webp_with_jpeg_suffix:
+            upload.seek(0)
+            return SimpleUploadedFile(
+                Path(upload.name).with_suffix(".webp").name,
+                upload.read(),
+                content_type="image/webp",
+            )
         return upload
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValidationError("Не удалось прочитать изображение.") from exc
