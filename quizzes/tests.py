@@ -638,6 +638,28 @@ class RoundUpdateViewTests(BaseTestCase):
         questions[0].update(first_question_overrides)
         return question_formset_data(questions, initial=len(questions))
 
+    def test_saves_webp_uploaded_with_jpeg_suffix(self):
+        question = self.round.questions.first()
+        image = BytesIO()
+        Image.new("RGB", (4, 4)).save(image, format="WEBP")
+        image_bytes = image.getvalue()
+
+        with TemporaryDirectory() as root, override_settings(QUESTION_MEDIA_ROOT=root):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, {
+                    **round_data(),
+                    **self.existing_questions_data(
+                        media=SimpleUploadedFile("photo.jpg", image_bytes, content_type="image/jpeg"),
+                    ),
+                })
+
+            self.assertEqual(response.status_code, 302)
+            question.refresh_from_db()
+            self.assertEqual(question.media_kind, Question.MediaKind.IMAGE)
+            self.assertTrue(question.media.name.endswith(".webp"))
+            with question.media.open("rb") as saved_image:
+                self.assertEqual(saved_image.read(), image_bytes)
+
     def test_replace_and_remove_question_media(self):
         question = self.round.questions.first()
         with TemporaryDirectory() as root, override_settings(QUESTION_MEDIA_ROOT=root):
