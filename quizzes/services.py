@@ -1,7 +1,9 @@
 from typing import List
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from .limits import MAX_ROUNDS_PER_SERIES, ROUND_LIMIT_MESSAGE
 from .models import Quiz, Question, AnswerOption, Category, QuizSeries
 from ai_generator.models import GenerationRequest
 
@@ -19,8 +21,12 @@ def create_quiz_from_any_data(gen_request: GenerationRequest, questions_data: Li
     round_order=series.rounds.count() - номер раунда по порядку прямо на
     создании, отдельного счётчика на QuizSeries не заводили.
     """
+    round_order = 0
     if series_id:
-        series = QuizSeries.objects.get(pk=series_id, user=gen_request.user)
+        series = QuizSeries.objects.select_for_update(no_key=True).get(pk=series_id, user=gen_request.user)
+        round_order = series.rounds.count()
+        if round_order >= MAX_ROUNDS_PER_SERIES:
+            raise ValidationError(ROUND_LIMIT_MESSAGE)
     else:
         series = QuizSeries.objects.create(
             title=gen_request.title,
@@ -40,7 +46,8 @@ def create_quiz_from_any_data(gen_request: GenerationRequest, questions_data: Li
         audience=gen_request.audience,
         time_limit_seconds=gen_request.time_limit_seconds,
         points_per_correct=gen_request.points_per_correct,
-        round_order=series.rounds.count()
+        dynamic_scoring_mode=gen_request.dynamic_scoring_mode,
+        round_order=round_order
     )
     for i_index, i_question in enumerate(questions_data):
         question = Question.objects.create(

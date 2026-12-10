@@ -7,7 +7,6 @@
 {% block body %}
     <section class="hero">
         {% if user.is_authenticated %}
-            <h1>Привет, {{ user.username }}!</h1>
             <p class="hero-text">Создайте свой квиз или сыграйте в один из тех, что уже придумали другие.</p>
             <div class="hero-actions">
                 <a class="btn btn-primary" href="{% url 'quizzes:quizzes_create' %}">
@@ -21,6 +20,11 @@
                     </svg>
                     Создать с AI
                 </a>
+                {% if active_quick_room_id %}
+                    <a class="btn" href="{% url 'quickplay:host_room' pk=active_quick_room_id %}">
+                        Вернуться в быструю игру
+                    </a>
+                {% endif %}
             </div>
         {% else %}
             <h1>Квизы, которые придумываете вы</h1>
@@ -52,6 +56,7 @@
             <ul class="quiz-grid">
                 {% for series in showcase_series %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=series only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ series.category }}</span>
                             {% if series.in_progress %}
@@ -61,16 +66,14 @@
                         <h3 class="quiz-card-title">
                             <a class="quiz-card-link" href="{% url 'quizzes:quizzes_preview' pk=series.pk %}">{{ series.title }}</a>
                         </h3>
+                        {% include "quizzes/_quiz_card_achievement.html" with series=series series_card_stats=series_card_stats only %}
                         {% if series.description %}
                             <p class="quiz-card-description">{{ series.description }}</p>
                         {% endif %}
                         <p class="quiz-card-author">
                             Автор: <a href="{% url 'users:user_detail' pk=series.user_id %}">{{ series.user.username }}</a>
                         </p>
-                        <p class="quiz-card-meta">
-                            <span>Раундов: {{ series.rounds_count }}</span>
-                            <span aria-label="Лайков: {{ series.like_count }}">♥ {{ series.like_count }}</span>
-                        </p>
+                        {% include "quizzes/_quiz_card_meta.html" with series=series only %}
                     </li>
                 {% endfor %}
             </ul>

@@ -6,7 +6,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from .models import GameSession
-from .services import get_answer_stats
+from .services import get_answer_stats, get_media_room_controls
 
 
 class GameSessionConsumer(WebsocketConsumer):
@@ -49,6 +49,7 @@ class GameSessionConsumer(WebsocketConsumer):
     def session_update(self, event):
 
         session = (GameSession.objects
+                   .select_related("quiz", "current_question")
                    .prefetch_related("participants", "participants__user", "participants__participants_answers")
                    .filter(pk=self.session_code)
                    .first())
@@ -102,6 +103,13 @@ class GameSessionConsumer(WebsocketConsumer):
         answer_context = get_answer_stats(session)
         context.update(answer_context)
 
+        controls = {}
+        if session.mode == "multiplayer" and session.current_question_id and session.current_question.media:
+            controls = get_media_room_controls(
+                session, is_host=self.is_host, all_answered=answer_context["all_answered"],
+            )
+            context.update(controls)
+
         html = render_to_string("gameplay/_players_status.html", context)
         payload = {
             "type": "status",
@@ -110,5 +118,6 @@ class GameSessionConsumer(WebsocketConsumer):
             "participants_count": answer_context["participants_count"],
             "all_answered": answer_context["all_answered"],
             "current_question_id": session.current_question_id,
+            **controls,
         }
         self.send(text_data=json.dumps(payload))

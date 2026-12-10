@@ -81,6 +81,12 @@
             setOpen(!nav.classList.contains('is-open'));
         });
 
+        document.addEventListener('click', function (evt) {
+            if (nav.classList.contains('is-open') && !nav.contains(evt.target) && !toggle.contains(evt.target)) {
+                setOpen(false);
+            }
+        });
+
         document.addEventListener('keydown', function (evt) {
             if (evt.key === 'Escape' && nav.classList.contains('is-open')) {
                 setOpen(false);

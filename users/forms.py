@@ -7,7 +7,8 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
-from .models import User
+from .backgrounds import background_filenames
+from .models import Background, User
 from django.contrib.auth import get_user_model
 
 # Ограничения на загружаемый аватар.
@@ -20,6 +21,23 @@ _DISPOSABLE_EMAIL_DOMAINS = frozenset({
     'temp-mail.org', 'yopmail.com', 'trashmail.com', '1secmail.com',
     'sharklasers.com', 'getnada.com', 'maildrop.cc', 'discard.email',
 })
+
+class BackgroundForm(forms.Form):
+    background = forms.ModelChoiceField(
+        queryset=Background.objects.none(),
+        required=False,
+        blank=True,
+        empty_label="Стандартный фон",
+        widget=forms.RadioSelect,
+        label="Фон сайта",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["background"].queryset = Background.objects.filter(
+            filename__in=background_filenames(),
+        )
+
 
 class RegisterForm(UserCreationForm):
     email = forms.EmailField(

@@ -22,6 +22,10 @@
 
     function init(revealed) {
         clearInterval(ui.timerId);
+        clearTimeout(ui.roomRefreshId);
+        if (ui.stopMedia) {
+            ui.stopMedia();
+        }
         if (ui.hostSkip) {
             clearTimeout(ui.hostSkip.timeoutId);
         }
@@ -30,8 +34,156 @@
         initAnswerForm();
         initTimer();
         initNextForm();
+        initQuestionMedia();
         if (revealed) {
             reveal();
+        }
+    }
+
+    /* ---------- показ вложения и открытие вариантов ---------- */
+
+    function initQuestionMedia() {
+        var block = playMain().querySelector('[data-media-phase]');
+        if (!block) {
+            return;
+        }
+
+        var player = block.querySelector('audio, video');
+        var image = block.querySelector('img');
+        var button = block.querySelector('[data-media-play]');
+        var message = block.querySelector('[data-media-message]');
+        var clockOffset = Date.parse(block.dataset.serverNow) - performance.now();
+        var refreshId;
+        var warningId;
+        var stopped = false;
+        var starting = false;
+        var started = block.dataset.mediaPhase === 'playing';
+
+        function serverNow() {
+            return performance.now() + clockOffset;
+        }
+
+        function refreshAt(timestamp) {
+            clearTimeout(refreshId);
+            refreshId = setTimeout(function () {
+                if (window.htmx) {
+                    window.htmx.ajax('GET', window.location.href, {
+                        target: '#play-main', select: '#play-main', swap: 'outerHTML',
+                    }).catch(function () { window.location.reload(); });
+                } else {
+                    window.location.reload();
+                }
+            }, Math.max(0, Date.parse(timestamp) - serverNow()) + 100);
+        }
+
+        async function registerStart() {
+            var token = block.querySelector('[name="csrfmiddlewaretoken"]').value;
+            var response = await fetch(block.dataset.startUrl, {
+                method: 'POST',
+                headers: {'X-CSRFToken': token},
+            });
+            if (!response.ok) {
+                throw new Error('Media start rejected');
+            }
+            var data = await response.json();
+            if (!stopped) {
+                clockOffset = Date.parse(data.server_now) - performance.now();
+                refreshAt(data.answer_opens_at);
+            }
+        }
+
+        async function playClip() {
+            if (starting || stopped) {
+                return;
+            }
+            starting = true;
+            button.hidden = true;
+            try {
+                if (started) {
+                    player.currentTime = Math.max(0, (serverNow() - Date.parse(block.dataset.startedAt)) / 1000);
+                }
+                await player.play();
+            } catch (error) {
+                if (!stopped) {
+                    starting = false;
+                    if (!player.error) {
+                        button.hidden = false;
+                        message.textContent = 'Нажмите «Воспроизвести», чтобы продолжить.';
+                    }
+                }
+                return;
+            }
+            if (stopped) {
+                player.pause();
+                return;
+            }
+
+            message.textContent = player.tagName === 'AUDIO' ? 'Звучит аудио.' : 'Идёт видео.';
+            if (!started) {
+                try {
+                    await registerStart();
+                    started = true;
+                } catch (error) {
+                    player.pause();
+                    message.textContent = 'Не удалось начать показ. Проверяем состояние вопроса…';
+                    refreshAt(new Date(serverNow()).toISOString());
+                }
+            }
+        }
+
+        ui.stopMedia = function () {
+            stopped = true;
+            clearTimeout(refreshId);
+            clearTimeout(warningId);
+            if (player) {
+                player.pause();
+            }
+        };
+        refreshAt(started ? block.dataset.answerOpensAt : block.dataset.loadDeadline);
+
+        if (image) {
+            function imageReady() {
+                if (starting || stopped || !image.naturalWidth) {
+                    return;
+                }
+                starting = true;
+                registerStart().catch(function () {
+                    if (!stopped) {
+                        message.textContent = 'Не удалось подтвердить загрузку изображения.';
+                    }
+                });
+            }
+            image.addEventListener('load', imageReady, {once: true});
+            image.addEventListener('error', function () {
+                message.textContent = 'Не удалось загрузить изображение.';
+            }, {once: true});
+            if (image.complete) {
+                imageReady();
+                if (!image.naturalWidth) {
+                    message.textContent = 'Не удалось загрузить изображение.';
+                }
+            }
+            return;
+        }
+
+        if (!player) {
+            return;
+        }
+        player.addEventListener('error', function () {
+            button.hidden = true;
+            message.textContent = 'Не удалось загрузить медиа.';
+        });
+        button.addEventListener('click', playClip);
+        if (started) {
+            if (player.readyState >= 1) {
+                playClip();
+            } else {
+                player.addEventListener('loadedmetadata', playClip, {once: true});
+            }
+        } else {
+            warningId = setTimeout(playClip, Math.max(
+                0, Date.parse(block.dataset.warningEndsAt) - serverNow(),
+            ) + 100);
         }
     }
 
@@ -147,6 +299,7 @@
             return;
         }
         var button = document.getElementById('next-button');
+        var force = form.elements.namedItem('force');
         var advancing = false;
         var hostSkip = null;
 
@@ -187,6 +340,10 @@
             ui.hostSkip = hostSkip;
         }
 
+        if (form.hasAttribute('data-media-next')) {
+            scheduleRoomMediaRefresh(form.dataset.refreshAt);
+        }
+
         form.addEventListener('submit', function (event) {
             if (advancing) {
                 event.preventDefault();
@@ -204,9 +361,52 @@
                 }, 4000);
                 return;
             }
+            if (force) {
+                force.value = hostSkip && !hostSkip.allAnswered && hostSkip.armed ? '1' : '0';
+            }
             advancing = true;
             button.disabled = true;
         });
+    }
+
+    function scheduleRoomMediaRefresh(timestamp, now) {
+        clearTimeout(ui.roomRefreshId);
+        if (!timestamp) {
+            return;
+        }
+        var state = ui;
+        state.roomRefreshId = setTimeout(async function () {
+            try {
+                var response = await fetch(window.location.href);
+                if (state !== ui) {
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error('Unable to refresh room status');
+                }
+                if (response.redirected) {
+                    window.location.href = response.url;
+                    return;
+                }
+                var snapshot = new DOMParser().parseFromString(await response.text(), 'text/html');
+                var root = snapshot.getElementById('play-main');
+                if (!root || root.dataset.questionId !== playMain().dataset.questionId) {
+                    window.location.reload();
+                    return;
+                }
+                var next = snapshot.getElementById('next-form');
+                if (next && state.hostSkip) {
+                    state.hostSkip.update(
+                        next.dataset.answered, next.dataset.participants, next.dataset.allAnswered === 'true',
+                    );
+                    scheduleRoomMediaRefresh(next.dataset.refreshAt, Date.parse(response.headers.get('Date')));
+                }
+            } catch (error) {
+                if (state === ui) {
+                    scheduleRoomMediaRefresh(new Date(Date.now() + 2000).toISOString());
+                }
+            }
+        }, Math.max(0, Date.parse(timestamp) - (now || Date.now())) + 150);
     }
 
     /* ---------- вердикт сразу после ответа: вспышка, «+N» к счёту ---------- */
@@ -333,6 +533,9 @@
         }
         if (ui.hostSkip) {
             ui.hostSkip.update(data.answered_count, data.participants_count, data.all_answered);
+        }
+        if ('refresh_at' in data) {
+            scheduleRoomMediaRefresh(data.refresh_at);
         }
     });
 

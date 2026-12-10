@@ -1,0 +1,163 @@
+.quickplay-screen {
+    display: grid;
+    gap: 1rem;
+    max-width: var(--content-width);
+    margin-inline: auto;
+}
+
+.quickplay-screen[data-screen="player"],
+.quickplay-screen[data-screen="invitation"] {
+    max-width: var(--card-width);
+}
+
+.quickplay-header h1 {
+    margin: 0 0 .4rem;
+    overflow-wrap: anywhere;
+}
+
+.quickplay-screen h2 {
+    margin: .75rem 0 .4rem;
+}
+
+.quickplay-screen p {
+    overflow-wrap: anywhere;
+}
+
+.quickplay-screen [hidden] {
+    display: none !important;
+}
+
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] .quickplay-header,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] .quickplay-error,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-media,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-controls {
+    display: none;
+}
+
+.quickplay-screen .timer-fill {
+    background-color: var(--timer-color);
+}
+
+@supports not (color: color-mix(in srgb, red, white)) {
+    .quickplay-screen .timer.is-danger {
+        --timer-color: var(--color-error);
+    }
+}
+
+.quickplay-screen:fullscreen,
+.quickplay-screen.is-presenting {
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    overflow: auto;
+    align-content: start;
+    padding: clamp(1rem, 3vw, 3rem);
+    background: var(--color-surface);
+}
+
+.quickplay-error {
+    color: var(--color-error-text);
+    font-weight: 600;
+    margin: 0;
+}
+
+.quickplay-actions,
+.quickplay-invite {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+}
+
+.quickplay-actions {
+    margin-block: .75rem;
+}
+
+.quickplay-invite {
+    margin-block: 1rem;
+}
+
+.quickplay-invite-disclosure {
+    margin-block-end: 1rem;
+}
+
+.quickplay-invite canvas {
+    width: min(100%, 16rem);
+    height: auto;
+    image-rendering: pixelated;
+}
+
+.quickplay-invite input {
+    width: min(100%, 26rem);
+}
+
+.quickplay-list {
+    padding: 0;
+    margin: .5rem 0;
+    list-style: none;
+}
+
+.quickplay-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .5rem 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.quickplay-options {
+    display: grid;
+    gap: .5rem;
+    margin: .75rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.quickplay-options label,
+.quickplay-options li {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .55rem .75rem;
+    min-height: var(--tap-size);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    overflow-wrap: anywhere;
+}
+
+.quickplay-options label:has(input:checked) {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+}
+
+.quickplay-options .is-correct {
+    border-color: var(--color-success);
+    font-weight: 700;
+}
+
+.quickplay-screen img,
+.quickplay-screen video {
+    display: block;
+    max-width: 100%;
+    max-height: 55vh;
+    object-fit: contain;
+}
+
+.quickplay-screen audio {
+    max-width: 100%;
+}
+
+.quickplay-screen dialog {
+    max-width: min(var(--card-width), 90vw);
+}
+
+.quickplay-screen dialog::backdrop {
+    background: rgb(0 0 0 / .55);
+}

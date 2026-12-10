@@ -42,6 +42,7 @@
             <ul class="quiz-grid">
                 {% for quiz in object_list %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=quiz only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ quiz.category }}</span>
                             {% if quiz.status == "public" %}
@@ -56,13 +57,11 @@
                         <h3 class="quiz-card-title">
                             <a class="quiz-card-link" href="{% url 'quizzes:quizzes_preview' pk=quiz.pk %}">{{ quiz.title }}</a>
                         </h3>
+                        {% include "quizzes/_quiz_card_achievement.html" with series=quiz series_card_stats=series_card_stats badge_scope="quiz-list" only %}
                         {% if quiz.description %}
                             <p class="quiz-card-description">{{ quiz.description }}</p>
                         {% endif %}
-                        <p class="quiz-card-meta">
-                            <span>Раундов: {{ quiz.rounds_count }}</span>
-                            <span aria-label="Лайков: {{ quiz.like_count }}">♥ {{ quiz.like_count }}</span>
-                        </p>
+                        {% include "quizzes/_quiz_card_meta.html" with series=quiz only %}
                     </li>
                 {% endfor %}
             </ul>
@@ -79,6 +78,7 @@
             <ul class="quiz-grid">
                 {% for ss in saved_series %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=ss only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ ss.category }}</span>
                             {% if ss.in_progress %}
@@ -88,16 +88,14 @@
                         <h3 class="quiz-card-title">
                             <a class="quiz-card-link" href="{% url 'quizzes:quizzes_preview' pk=ss.pk %}">{{ ss.title }}</a>
                         </h3>
+                        {% include "quizzes/_quiz_card_achievement.html" with series=ss series_card_stats=series_card_stats badge_scope="saved-list" only %}
                         {% if ss.description %}
                             <p class="quiz-card-description">{{ ss.description }}</p>
                         {% endif %}
                         <p class="quiz-card-author">
                             Автор: <a href="{% url 'users:user_detail' pk=ss.user_id %}">{{ ss.user.username }}</a>
                         </p>
-                        <p class="quiz-card-meta">
-                            <span>Раундов: {{ ss.rounds_count }}</span>
-                            <span aria-label="Лайков: {{ ss.like_count }}">♥ {{ ss.like_count }}</span>
-                        </p>
+                        {% include "quizzes/_quiz_card_meta.html" with series=ss only %}
                     </li>
                 {% endfor %}
             </ul>
