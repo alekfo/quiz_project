@@ -1,0 +1,17 @@
+:root {
+    color-scheme: dark;
+    --color-bg: #13111c;
+    --color-surface: #1d1a2b;
+    --color-text: #ece9f8;
+    --color-text-muted: #a7a2be;
+    --color-border: #343048;
+    --color-accent: #a58bff;
+    --color-accent-hover: #bba7ff;
+    --color-accent-soft: #2a2444;
+    --color-accent-soft-hover: #3b335a;
+    --color-track: #262238;
+    --color-error-soft: #351c2b;
+    --color-on-accent: #17122b;
+    --color-error-text: #ff8a80;
+    --color-overlay-shadow: rgba(0, 0, 0, 0.5);
+}
