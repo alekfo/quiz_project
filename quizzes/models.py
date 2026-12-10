@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 
@@ -5,6 +7,7 @@ from django.conf import settings
 from django.db.models import OuterRef, Exists
 from django.apps import apps
 
+from .backgrounds import QUIZ_BACKGROUND_DIRECTORY, QUIZ_BACKGROUND_EXTENSIONS
 from .storage import QuestionMediaStorage, question_media_upload_to
 
 class DailyMediaUpload(models.Model):
@@ -26,6 +29,29 @@ class Category(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class QuizBackground(models.Model):
+    name = models.CharField("Название", max_length=100)
+    filename = models.CharField("Файл", max_length=255, unique=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        verbose_name = "Фон квиза"
+        verbose_name_plural = "Фоны квизов"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def static_path(self):
+        filename = Path(self.filename)
+        if filename.name != self.filename or filename.suffix.lower() not in QUIZ_BACKGROUND_EXTENSIONS:
+            return ""
+        path = f"{QUIZ_BACKGROUND_DIRECTORY}/{self.filename}"
+        if (settings.BASE_DIR / "static" / path).is_file():
+            return path
+        return ""
 
 
 class QuizSeriesQuerySet(models.QuerySet):
@@ -108,6 +134,13 @@ class QuizSeries(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='quiz_series')
     description = models.CharField(max_length=255, blank=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='quiz_series')
+    background = models.ForeignKey(
+        QuizBackground,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Фон квиза",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='private')
@@ -119,6 +152,10 @@ class QuizSeries(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def background_static_path(self):
+        return self.background.static_path if self.background is not None else ""
 
 
 

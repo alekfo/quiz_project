@@ -1,0 +1,12 @@
+{% load static %}
+{% with background_path=series.background_static_path %}
+    {% if background_path %}
+        {% static background_path as background_url %}
+        <span class="quiz-background-art" aria-hidden="true">
+            {% if not full_bleed %}
+                <img class="quiz-background-fill" src="{{ background_url }}" alt="" loading="lazy" decoding="async">
+            {% endif %}
+            <img class="quiz-background-image" src="{{ background_url }}" alt="" loading="lazy" decoding="async">
+        </span>
+    {% endif %}
+{% endwith %}

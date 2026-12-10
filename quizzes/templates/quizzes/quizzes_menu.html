@@ -7,7 +7,6 @@
 {% block body %}
     <section class="hero">
         {% if user.is_authenticated %}
-            <h1>Привет, {{ user.username }}!</h1>
             <p class="hero-text">Создайте свой квиз или сыграйте в один из тех, что уже придумали другие.</p>
             <div class="hero-actions">
                 <a class="btn btn-primary" href="{% url 'quizzes:quizzes_create' %}">
@@ -57,6 +56,7 @@
             <ul class="quiz-grid">
                 {% for series in showcase_series %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=series only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ series.category }}</span>
                             {% if series.in_progress %}

@@ -1,10 +1,11 @@
-{% extends 'base.html' %}
+{% extends 'compact_page.html' %}
+{% load static %}
 
 {% block title %}
     Общая информация: {{ object.title }} — QuizCrowd
 {% endblock %}
 
-{% block body %}
+{% block compact_body %}
     {% url 'quizzes:quizzes_preview' pk=object.pk as back_url %}
 
     <a class="back-link" href="{{ back_url }}">← К квизу</a>
@@ -27,6 +28,31 @@
                 {% include "_form_field.html" with field=form.category %}
                 {% include "_form_field.html" with field=form.status %}
             </div>
+            <details class="disclosure quiz-background-picker"{% if form.background.errors %} open{% endif %}>
+                <summary class="btn">
+                    {{ form.background.label }}
+                    <svg class="btn-icon disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6"/>
+                    </svg>
+                </summary>
+                <fieldset class="background-choices">
+                    <legend class="visually-hidden">{{ form.background.label }}</legend>
+                    {{ form.background.errors }}
+                    <div class="background-options">
+                        {% for option in form.background %}
+                            <label class="background-option">
+                                {{ option.tag }}
+                                <span class="background-swatch">
+                                    {% if option.data.value.instance %}
+                                        <img src="{% static option.data.value.instance.static_path %}" alt="" loading="lazy">
+                                    {% endif %}
+                                </span>
+                                <span>{{ option.choice_label }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+            </details>
         </section>
 
         <div class="form-actions">

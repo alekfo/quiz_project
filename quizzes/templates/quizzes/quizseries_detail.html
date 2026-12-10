@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+{% extends 'compact_page.html' %}
 
 {% block title %}
     Управление квизом: {{ object.title }} — QuizCrowd
 {% endblock %}
 
-{% block body %}
+{% block compact_body %}
     <a class="back-link" href="{% url 'quizzes:quizzes_preview' pk=object.pk %}">← К квизу</a>
 
     <div class="page-header">
