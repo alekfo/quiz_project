@@ -5,8 +5,32 @@ from django.db import transaction
 from django.forms.models import BaseInlineFormSet
 from django.shortcuts import redirect
 
-from .models import Quiz, Question, AnswerOption, Category, QuizSeries
+from .backgrounds import quiz_background_filenames
+from .models import Quiz, Question, AnswerOption, Category, QuizSeries, QuizBackground
 from quiz_statistics.services import delete_round, delete_series, ensure_round_deletable, ensure_round_editable
+
+
+class QuizBackgroundAdminForm(forms.ModelForm):
+    filename = forms.ChoiceField(label="Файл")
+
+    class Meta:
+        model = QuizBackground
+        fields = ("name", "filename")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        max_length = QuizBackground._meta.get_field("filename").max_length
+        self.fields["filename"].choices = [
+            (filename, filename)
+            for filename in quiz_background_filenames()
+            if len(filename) <= max_length
+        ]
+
+
+@admin.register(QuizBackground)
+class QuizBackgroundAdmin(admin.ModelAdmin):
+    form = QuizBackgroundAdminForm
+    list_display = ("name", "filename")
 
 
 def check_rounds_editable(round_ids):
@@ -184,6 +208,7 @@ class AnswerOptionAdmin(RoundContentDeleteMixin, admin.ModelAdmin):
 
 @admin.register(QuizSeries)
 class QuizSeriesAdmin(StatisticsDeleteAdminMixin, admin.ModelAdmin):
+    exclude = ("background",)
     inlines = [
         QuizInline
     ]

@@ -42,6 +42,7 @@
             <ul class="quiz-grid">
                 {% for quiz in object_list %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=quiz only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ quiz.category }}</span>
                             {% if quiz.status == "public" %}
@@ -77,6 +78,7 @@
             <ul class="quiz-grid">
                 {% for ss in saved_series %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=ss only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ ss.category }}</span>
                             {% if ss.in_progress %}

@@ -17,7 +17,7 @@ from django.views.generic import TemplateView, ListView, DetailView, UpdateView
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from .forms import RegisterForm, ProfileUpdateForm
+from .forms import BackgroundForm, RegisterForm, ProfileUpdateForm
 from social.services import get_follow_context
 from quizzes.models import QuizSeries
 from quiz_statistics.selectors import get_author_stats, get_player_stats, get_series_card_stats
@@ -263,7 +263,7 @@ class UserDetailView(LoginRequiredMixin, DetailView):
         context.update(get_follow_context(self.request.user, self.object))
         context["public_series"] = (QuizSeries.objects
                                     .filter(user=self.object, status="public")
-                                    .select_related("category")
+                                    .select_related("category", "background")
                                     .annotate(like_count=Count("likes", distinct=True))
                                     .annotate(rounds_count=Count("rounds", distinct=True))
                                     .with_in_progress(self.request.user))
@@ -277,9 +277,29 @@ class UserDetailView(LoginRequiredMixin, DetailView):
         return context
 
 class SettingsPageView(LoginRequiredMixin, TemplateView):
-    """Страница настроек аккаунта: email, подтверждение, смена пароля, информация о подписке и пр."""
+    """Страница настроек аккаунта и выбора фона."""
 
     template_name = "users/settings.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if "background_form" not in context:
+            form = BackgroundForm()
+            background_id = self.request.user.background_id
+            if background_id and form.fields["background"].queryset.filter(pk=background_id).exists():
+                form.initial["background"] = background_id
+            context["background_form"] = form
+        return context
+
+    def post(self, request, *args, **kwargs):
+        form = BackgroundForm(request.POST)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(background_form=form))
+
+        request.user.background = form.cleaned_data["background"]
+        request.user.save(update_fields=["background"])
+        messages.success(request, "Фон сохранён.")
+        return redirect("users:settings")
 
 class ProfileUpdateView(LoginRequiredMixin, UpdateView):
     """Редактирование собственного профиля (имя, фамилия, аватар).
