@@ -67,6 +67,7 @@
     --field-width: 480px;
     --toast-width: 380px;
     --card-width: 640px;       /* одиночная карточка-страница: профиль, форма */
+    --content-column-max: 68rem;
     --avatar-sm: 32px;
     --avatar-md: 48px;
     --avatar-lg: 96px;
@@ -459,6 +460,19 @@ main {
     flex: 1;
     min-width: 0;
     padding: var(--space-5) var(--space-4);
+}
+
+.content-column {
+    width: min(100%, clamp(var(--card-width), 60%, var(--content-column-max)));
+    margin-inline: auto;
+}
+
+.content-column .search-form,
+.content-column .user-results .user-list,
+.content-column .room-list,
+.content-column .room-current,
+.content-column .quiz-form {
+    max-width: none;
 }
 
 footer {
@@ -1598,6 +1612,51 @@ a.tab {
     transform: translateY(-2px);
 }
 
+:is(.quiz-card, .quiz-overview):has(> .quiz-background-art) {
+    position: relative;
+    isolation: isolate;
+}
+
+.quiz-card:has(> .quiz-background-art) {
+    text-shadow: 0 1px var(--color-surface), 0 0 var(--space-1) var(--color-surface);
+}
+
+.quiz-background-art {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.quiz-background-art > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.quiz-background-fill {
+    object-fit: cover;
+    filter: blur(var(--space-2));
+    transform: scale(1.12);
+    opacity: 0.6;
+}
+
+.quiz-background-image {
+    object-fit: contain;
+}
+
+.quiz-overview > .quiz-background-art {
+    opacity: 0.22;
+}
+
+.quiz-overview .quiz-background-image {
+    object-fit: cover;
+}
+
 .quiz-card-tags {
     display: flex;
     flex-wrap: wrap;
@@ -2555,6 +2614,14 @@ a.tab {
     border: 0;
 }
 
+.quiz-background-picker {
+    margin-top: var(--space-4);
+}
+
+.quiz-background-picker .background-choices {
+    margin: var(--space-3) 0 0;
+}
+
 .background-options {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
@@ -2592,6 +2659,10 @@ a.tab {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+.quiz-background-picker .background-swatch img {
+    object-fit: contain;
 }
 
 .confirm-card h1 {

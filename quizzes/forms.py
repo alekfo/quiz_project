@@ -1,9 +1,10 @@
 from django import forms
 from django.core import validators
 
+from .backgrounds import quiz_background_filenames
 from .limits import MAX_QUESTIONS_PER_ROUND
 from .media_validation import validate_question_media
-from .models import Quiz, Question, QuizSeries, Category
+from .models import Quiz, Question, QuizSeries, Category, QuizBackground
 from users.models import User
 
 class QuestionForm(forms.ModelForm):
@@ -158,9 +159,24 @@ class QuizForm(QuizFormWithSeriesId):
 
 
 class QuizSeriesUpdateForm(forms.ModelForm):
+    background = forms.ModelChoiceField(
+        queryset=QuizBackground.objects.none(),
+        required=False,
+        blank=True,
+        empty_label="Стандартный фон",
+        widget=forms.RadioSelect,
+        label="Фон карточки и превью",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["background"].queryset = QuizBackground.objects.filter(
+            filename__in=quiz_background_filenames(),
+        )
+
     class Meta:
         model = QuizSeries
-        fields = ["title", "description", "category", "status"]
+        fields = ["title", "description", "category", "status", "background"]
         labels = {
             "title": "Название квиза",
             "description": "Описание квиза",

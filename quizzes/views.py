@@ -47,7 +47,7 @@ def menu(request: HttpRequest):
         ).prefetch_related("room_players__user")
     series = (QuizSeries.objects
                   .showcase_series(request.user)
-                  .select_related("category", "user")
+                  .select_related("category", "user", "background")
                   .annotate(like_count=Count("likes", distinct=True))
                   .annotate(rounds_count=Count("rounds", distinct=True))
                   .filter(rounds_count__gt=0)
@@ -152,7 +152,7 @@ class QuizPreviewView(LoginRequiredMixin, DetailView):
         return (
             QuizSeries.objects
             .visible_to(self.request.user)
-            .select_related("category")
+            .select_related("category", "background")
             .prefetch_related("rounds")
         )
 
@@ -164,7 +164,7 @@ class QuizListView(LoginRequiredMixin, ListView):
         возможен только через метод, не через атрибут класса."""
         return (
             QuizSeries.objects
-            .select_related("category")
+            .select_related("category", "background")
             .annotate(like_count=Count("likes", distinct=True))
             .annotate(rounds_count=Count("rounds", distinct=True))
             .filter(user=self.request.user)
@@ -176,7 +176,7 @@ class QuizListView(LoginRequiredMixin, ListView):
         context["saved_series"] = (QuizSeries.objects
                                    .saved_by_user(self.request.user)
                                    .with_in_progress(self.request.user)
-                                   .select_related("user", "category")
+                                   .select_related("user", "category", "background")
                                    .annotate(like_count=Count("likes", distinct=True))
                                    .annotate(rounds_count=Count("rounds", distinct=True))
                                    )

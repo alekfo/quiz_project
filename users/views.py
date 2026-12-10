@@ -263,7 +263,7 @@ class UserDetailView(LoginRequiredMixin, DetailView):
         context.update(get_follow_context(self.request.user, self.object))
         context["public_series"] = (QuizSeries.objects
                                     .filter(user=self.object, status="public")
-                                    .select_related("category")
+                                    .select_related("category", "background")
                                     .annotate(like_count=Count("likes", distinct=True))
                                     .annotate(rounds_count=Count("rounds", distinct=True))
                                     .with_in_progress(self.request.user))

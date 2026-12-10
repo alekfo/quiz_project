@@ -8,6 +8,7 @@
     <a class="back-link" href="{% url 'quizzes:quizzes_list' %}">← Коллекция квизов</a>
 
     <article class="card quiz-preview quiz-overview">
+        {% include "quizzes/_quiz_background.html" with series=series full_bleed=True only %}
         <p class="quiz-card-tags">
             <span class="tag">Категория: {{ series.category }}</span>
             {% if is_my_series %}
