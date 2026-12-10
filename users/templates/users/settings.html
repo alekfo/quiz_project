@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}
     Настройки — QuizCrowd
@@ -6,32 +7,87 @@
 
 {% block body %}
     <h1>Настройки</h1>
-    <section class="card" id="email-settings">
-        <h2>Электронная почта</h2>
-        {% if user.email %}
-            <p class="confirm-subject">
-                {{ user.email }}
-                {% if user.email_confirmed %}
-                    <span class="tag tag-success">подтверждена</span>
-                {% else %}
-                    <span class="tag tag-warning">не подтверждена</span>
+    <div class="settings-sections">
+        <section class="card settings-section" aria-labelledby="account-heading">
+            <h2 class="settings-heading" id="account-heading">Аккаунт</h2>
+            <div class="settings-row" id="email-settings">
+                <div class="settings-row-info">
+                    <h3>Электронная почта</h3>
+                    <p class="settings-description">
+                        {{ user.email|default:"Адрес не указан" }}
+                        {% if user.email %}
+                            {% if user.email_confirmed %}
+                                <span class="tag tag-success">подтверждена</span>
+                            {% else %}
+                                <span class="tag tag-warning">не подтверждена</span>
+                            {% endif %}
+                        {% endif %}
+                    </p>
+                    {% if user.email and not user.email_confirmed %}
+                        <p class="settings-description">Откройте ссылку в письме, чтобы подтвердить адрес. Ссылка действует 24 часа.</p>
+                    {% endif %}
+                </div>
+                {% if user.email and not user.email_confirmed %}
+                    <form method="post" action="{% url 'users:send_confirmation' %}" class="settings-action">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary">Отправить письмо подтверждения</button>
+                    </form>
                 {% endif %}
-            </p>
-            {% if not user.email_confirmed %}
-                <p class="confirm-text">Откройте ссылку в письме, чтобы подтвердить адрес. Ссылка действует 24 часа.</p>
-                <form method="post" action="{% url 'users:send_confirmation' %}" class="form-actions">
+            </div>
+            <div class="settings-row">
+                <h3>Пароль</h3>
+                <a class="btn btn-primary settings-action" href="{% url 'users:password_change' %}">Сменить пароль</a>
+            </div>
+        </section>
+        <section class="card settings-section" aria-labelledby="appearance-heading">
+            <h2 class="settings-heading" id="appearance-heading">Внешний вид</h2>
+            <div class="settings-row" id="theme-settings" hidden>
+                <label for="theme-preference">Тема интерфейса</label>
+                <span class="settings-theme-control">
+                    <select class="settings-theme-select" id="theme-preference">
+                        <option value="light">Светлая</option>
+                        <option value="dark">Тёмная</option>
+                    </select>
+                </span>
+            </div>
+            <div class="settings-row">
+                <form method="post" action="{% url 'users:settings' %}" class="settings-background-form">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-primary">Отправить письмо подтверждения</button>
+                    <fieldset class="background-choices">
+                        <legend class="settings-field-legend">Фон сайта</legend>
+                        {{ background_form.background.errors }}
+                        <div class="background-options">
+                            {% for option in background_form.background %}
+                                <label class="background-option">
+                                    {{ option.tag }}
+                                    <span class="background-swatch">
+                                        {% if option.data.value.instance %}
+                                            <img src="{% static option.data.value.instance.static_path %}" alt="" loading="lazy">
+                                        {% endif %}
+                                    </span>
+                                    <span>{{ option.choice_label }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Сохранить фон</button>
+                    </div>
                 </form>
-            {% endif %}
-        {% else %}
-            <p class="confirm-text">Адрес электронной почты не указан.</p>
-        {% endif %}
-    </section>
-    <section class="card settings-password">
-        <h2>Пароль</h2>
-        <div class="form-actions">
-            <a class="btn btn-primary" href="{% url 'users:password_change' %}">Сменить пароль</a>
-        </div>
-    </section>
+            </div>
+        </section>
+        <section class="card settings-section" aria-labelledby="documents-heading">
+            <h2 class="settings-heading" id="documents-heading">Документы</h2>
+            <div class="settings-row">
+                <h3>Политика конфиденциальности</h3>
+                <a class="btn settings-action" href="{% url 'users:privacy_policy' %}"
+                   aria-label="Открыть политику конфиденциальности">Открыть</a>
+            </div>
+            <div class="settings-row">
+                <h3>Публичная оферта</h3>
+                <a class="btn settings-action" href="{% url 'users:public_offer' %}"
+                   aria-label="Открыть публичную оферту">Открыть</a>
+            </div>
+        </section>
+    </div>
 {% endblock %}
