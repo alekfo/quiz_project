@@ -30,13 +30,13 @@
             </div>
             <details class="disclosure quiz-background-picker"{% if form.background.errors %} open{% endif %}>
                 <summary class="btn">
-                    {{ form.background.label }}
+                    Фон карточки
                     <svg class="btn-icon disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="m6 9 6 6 6-6"/>
                     </svg>
                 </summary>
                 <fieldset class="background-choices">
-                    <legend class="visually-hidden">{{ form.background.label }}</legend>
+                    <legend class="visually-hidden">Фон карточки</legend>
                     {{ form.background.errors }}
                     <div class="background-options">
                         {% for option in form.background %}

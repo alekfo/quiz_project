@@ -1612,12 +1612,9 @@ a.tab {
     transform: translateY(-2px);
 }
 
-:is(.quiz-card, .quiz-overview):has(> .quiz-background-art) {
+.quiz-card:has(> .quiz-background-art) {
     position: relative;
     isolation: isolate;
-}
-
-.quiz-card:has(> .quiz-background-art) {
     text-shadow: 0 1px var(--color-surface), 0 0 var(--space-1) var(--color-surface);
 }
 
@@ -1647,14 +1644,6 @@ a.tab {
 
 .quiz-background-image {
     object-fit: contain;
-}
-
-.quiz-overview > .quiz-background-art {
-    opacity: 0.22;
-}
-
-.quiz-overview .quiz-background-image {
-    object-fit: cover;
 }
 
 .quiz-card-tags {
@@ -2536,13 +2525,22 @@ a.tab {
     margin: 0;
 }
 
+.settings-row h3,
+.settings-row > label {
+    font: inherit;
+}
+
 .settings-description {
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
 }
 
-.settings-background-form {
+.settings-background-picker {
     width: 100%;
+}
+
+.settings-background-form {
+    margin-top: var(--space-3);
 }
 
 .settings-theme-control {
@@ -2579,12 +2577,6 @@ a.tab {
         appearance: auto;
         padding-inline-end: var(--space-3);
     }
-}
-
-.settings-field-legend {
-    padding: 0;
-    margin-bottom: var(--space-3);
-    font-weight: 600;
 }
 
 @media (min-width: 640px) {
@@ -3872,27 +3864,22 @@ html:not(.js) #add-question-btn {
     gap: var(--space-2);
 }
 
-/* Двойной пульс доступного действия; WS меняет hidden/disabled автоматически. */
+/* Общая пульсация доступного действия. */
 @media (prefers-reduced-motion: no-preference) {
-    #confirm-ready-form:not([hidden]) .btn:not(:disabled):not([aria-disabled="true"]),
-    #start-form:not([hidden]) #start-button:not(:disabled):not([aria-disabled="true"]) {
+    .btn-pulse:not(:disabled):not([aria-disabled="true"]) {
         transform-origin: left center;
-        animation: lobby-action-pulse 2.8s ease-in-out infinite;
+        animation: action-pulse 3.2s ease-in-out infinite;
     }
 }
 
-@keyframes lobby-action-pulse {
-    0%, 32%, 64%, 100% {
+@keyframes action-pulse {
+    0%, 68%, 100% {
         transform: scale(1);
-        box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 0%, transparent);
+        box-shadow: 0 0 0 0 transparent;
     }
-    14%, 46% {
-        transform: scale(1.1);
-        box-shadow: 0 0 0 var(--space-1) color-mix(in srgb, var(--color-accent) 45%, transparent);
-    }
-    26%, 58% {
-        transform: scale(1.02);
-        box-shadow: 0 0 0 var(--space-3) color-mix(in srgb, var(--color-accent) 0%, transparent);
+    34% {
+        transform: scale(1.05);
+        box-shadow: 0 0 0 var(--space-1) color-mix(in srgb, var(--color-accent) 35%, transparent);
     }
 }
 

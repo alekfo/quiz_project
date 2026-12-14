@@ -1,9 +1,31 @@
+from django.test import Client
 from django.urls import reverse
 
 from quiz_project.testing import BaseTestCase, make_series, make_user
 
 from .models import QuickPlayer, QuickRoom
 from .services import open_room
+
+
+class JoinIconTests(BaseTestCase):
+    """Проверяет повторный выбор иконки после конфликта при входе."""
+
+    def test_taken_icon_returns_fresh_choices_and_keeps_nickname(self):
+        host = make_user('quickplay-icon-host')
+        room = open_room(host=host, series_id=make_series(host).pk)
+        url = reverse('quickplay:join', args=[room.invite_token])
+        first = self.client.post(url, {'nickname': 'Саша', 'icon_key': 'fox'}, HTTP_ACCEPT='text/html')
+        self.assertEqual(first.status_code, 302)
+
+        second = Client().post(url, {'nickname': 'Женя', 'icon_key': 'fox'}, HTTP_ACCEPT='text/html')
+        self.assertContains(second, 'Эта иконка уже занята. Выберите другую.', status_code=409)
+        state = second.context['initial_state']
+        self.assertEqual(state['nickname'], 'Женя')
+        self.assertEqual(
+            {icon['key'] for icon in state['available_icons']},
+            set(QuickPlayer.Icon.values) - {'fox'},
+        )
+        self.assertEqual(list(room.players.values_list('nickname', 'icon_key')), [('Саша', 'fox')])
 
 
 class BeginQuizTests(BaseTestCase):
