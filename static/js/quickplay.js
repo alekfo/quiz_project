@@ -255,23 +255,36 @@
         return label;
     }
 
-    async function revealStandings(panel, rows, tableRows) {
+    async function revealStandings(panel, rows, tableRows, finish) {
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
         for (const [index, player] of rows.slice(0, 3).entries()) {
             if (!panel.isConnected) return;
             const name = playerName(player);
-            const points = element('p', `Очки: ${player.points}`, 'quickplay-podium-points');
-            points.hidden = true;
-            panel.replaceChildren(element('p', `Место: ${index + 1}`), name, points);
-            await wait(1000);
+            const points = element('p', String(player.points), 'quickplay-podium-points quickplay-result-pending');
+            points.setAttribute('aria-label', `Очки: ${player.points}`);
+            const playerResult = element('div', undefined, 'quickplay-podium-result');
+            playerResult.append(name, points);
+            panel.replaceChildren(element('p', `Место: ${index + 1}`), playerResult);
+            await wait(1050);
             if (!panel.isConnected) return;
-            points.hidden = false;
-            await wait(1000);
+            points.classList.remove('quickplay-result-pending');
+            await wait(2150);
             if (!panel.isConnected) return;
-            tableRows[index].hidden = false;
+            const target = tableRows[index];
+            target.classList.add('quickplay-result-pending');
+            target.hidden = false;
+            const from = playerResult.getBoundingClientRect();
+            const to = target.getBoundingClientRect();
+            const x = to.left + to.width / 2 - (from.left + from.width / 2);
+            const y = to.top + to.height / 2 - (from.top + from.height / 2);
+            await playerResult.animate([
+                {transform: 'translate(0, 0) scale(1)', opacity: 1},
+                {transform: `translate(${x}px, ${y}px) scale(.35)`, opacity: .2},
+            ], {duration: 750, easing: 'ease-in-out', fill: 'forwards'}).finished.catch(() => {});
+            if (!panel.isConnected) return;
+            target.classList.remove('quickplay-result-pending');
         }
-        for (const row of tableRows) row.hidden = false;
-        panel.remove();
+        finish();
     }
 
     function standings(rows, heading) {
@@ -291,7 +304,7 @@
         }
         const body = table.createTBody();
         const resultKey = `${state.phase}:${state.round_index}`;
-        const animate = presentedResults !== resultKey
+        const animate = presentedResults !== resultKey && typeof table.animate === 'function'
             && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
         presentedResults = resultKey;
         for (const row of rows) {
@@ -304,13 +317,28 @@
             tr.append(cell);
             tr.insertCell().textContent = row.points;
         }
-        if (animate) {
-            const panel = element('div', undefined, 'quickplay-podium');
-            stage.append(panel);
-            revealStandings(panel, rows, Array.from(body.rows));
-        }
         wrapper.append(table);
         stage.append(wrapper);
+        if (animate) {
+            const tableRows = Array.from(body.rows);
+            const presentation = element('div', undefined, 'quickplay-results-presentation');
+            const panel = element('div', undefined, 'quickplay-podium');
+            const finish = () => {
+                for (const row of tableRows) {
+                    row.classList.remove('quickplay-result-pending');
+                    row.hidden = false;
+                }
+                presentation.remove();
+            };
+            const skip = button('Показать таблицу', () => {
+                finish();
+                table.tabIndex = -1;
+                table.focus();
+            }, 'btn-ghost');
+            presentation.append(panel, skip);
+            wrapper.before(presentation);
+            revealStandings(panel, rows, tableRows, finish);
+        }
     }
 
     function paintPlayers(parent = stage, heading = 'Игроки', standings = null) {
@@ -323,7 +351,11 @@
         for (const player of players) {
             const row = element('li');
             row.append(playerName(player));
-            if (standings) row.append(element('strong', `Очки: ${player.points}`));
+            if (standings) {
+                const points = element('strong', String(player.points));
+                points.setAttribute('aria-label', `Очки: ${player.points}`);
+                row.append(points);
+            }
             const actions = element('span', undefined, 'quickplay-player-actions');
             if (player.status === 'excluded') {
                 actions.append(element('span', 'Исключён', 'tag tag-muted'));
@@ -357,7 +389,7 @@
         }
     }
 
-    function paintOptions() {
+    function paintOptions(parent) {
         if (!state.question.options) return;
         const options = element('ul', undefined, 'quickplay-options');
         for (const option of state.question.options) {
@@ -365,10 +397,10 @@
             options.append(element('li', option.text + (correct ? ' · верный ответ' : ''),
                 correct ? 'is-correct' : ''));
         }
-        stage.append(options);
+        parent.append(options);
     }
 
-    function paintTimer() {
+    function paintTimer(parent = stage) {
         if (state.phase !== 'question_open' || !state.answer_deadline) return;
         const container = element('div', undefined, 'timer');
         const track = element('div', undefined, 'timer-track');
@@ -382,7 +414,7 @@
         track.append(fill);
         container.append(track, label);
         timer = {container, track, fill, label, limit, deadline: Date.parse(state.answer_deadline)};
-        stage.append(container);
+        parent.append(container);
         tickTimer();
     }
 
@@ -500,10 +532,18 @@
         } else if (state.question) {
             const question = state.question;
             const path = `question/${question.id}/`;
-            paintOptions();
-            paintTimer();
-            if (question.fact) stage.append(element('p', question.fact));
-            paintPlayers();
+            const answers = element('div', undefined, 'quickplay-question-answers');
+            paintOptions(answers);
+            paintTimer(answers);
+            if (question.fact) answers.append(element('p', question.fact));
+            const layout = element('div', undefined, 'quickplay-question-layout');
+            layout.append(answers);
+            if (phase === 'question_verdict') {
+                const roster = element('section', undefined, 'card quickplay-question-roster');
+                paintPlayers(roster);
+                layout.append(roster);
+            }
+            stage.append(layout);
             if (phase === 'question_media') {
                 addActions(controls, button('Продолжить без медиа', () => act(path + 'media/finish/')));
             } else if (phase === 'question_open') {
