@@ -498,7 +498,9 @@ def answer(request, token, question_id):
         return JsonResponse({'error': 'Время на ответ истекло.'}, status=409)
 
     payload = answer_verdict(accepted, fact=fact)
-    payload['score'] = player_score(accepted.player)
+    payload['score'] = player_score(
+        accepted.player, round_index=accepted.player.room.current_round_index,
+    )
     return JsonResponse(payload)
 
 

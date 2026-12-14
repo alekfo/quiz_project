@@ -15,6 +15,7 @@
     const title = document.querySelector('#quickplay-title');
     const status = document.querySelector('#quickplay-status');
     const scoreValue = document.querySelector('#quickplay-score');
+    const scoreLabel = document.querySelector('#quickplay-score-label');
     const error = document.querySelector('#quickplay-error');
     const dialog = document.querySelector('#quickplay-confirm');
     const csrf = document.querySelector('#quickplay-csrf input').value;
@@ -538,7 +539,7 @@
             if (question.fact) answers.append(element('p', question.fact));
             const layout = element('div', undefined, 'quickplay-question-layout');
             layout.append(answers);
-            if (phase === 'question_verdict') {
+            if (phase === 'question_open' || phase === 'question_verdict') {
                 const roster = element('section', undefined, 'card quickplay-question-roster');
                 paintPlayers(roster);
                 layout.append(roster);
@@ -752,7 +753,8 @@
     function render() {
         if (revoked) return;
         const nickname = document.querySelector('#quickplay-nickname')?.value || '';
-        const rosterScroll = stage.querySelector('.quickplay-host-roster .quickplay-list')?.scrollTop || 0;
+        const rosterSelector = ':is(.quickplay-host-roster, .quickplay-question-roster) .quickplay-list';
+        const rosterScroll = stage.querySelector(rosterSelector)?.scrollTop || 0;
         stage.replaceChildren();
         controls.replaceChildren();
         timer = null;
@@ -766,7 +768,7 @@
         if (screen === 'host') renderHost();
         else if (screen === 'player') renderPlayer();
         else renderInvitation(nickname);
-        const roster = stage.querySelector('.quickplay-host-roster .quickplay-list');
+        const roster = stage.querySelector(rosterSelector);
         if (roster) roster.scrollTop = rosterScroll;
         paintMedia();
     }
@@ -783,9 +785,14 @@
             deadlineRefreshAt = 0;
             clearVerdictAnimation();
         }
-        if (scoreValue && Number.isFinite(payload.score) && state?.score !== payload.score) {
-            scoreRevision++;
-            scoreValue.textContent = payload.score;
+        if (scoreValue && Number.isFinite(payload.score)) {
+            const roundScore = payload.phase.startsWith('question_') || payload.phase === 'round_results';
+            const label = roundScore ? 'Очки за раунд' : 'Общий счёт';
+            if (state?.score !== payload.score || scoreLabel.textContent !== label) {
+                scoreRevision++;
+                scoreLabel.textContent = label;
+                scoreValue.textContent = payload.score;
+            }
         }
         state = payload;
         render();

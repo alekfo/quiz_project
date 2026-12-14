@@ -198,9 +198,13 @@ def host_state(room):
     return payload
 
 
-def player_score(player):
-    """Суммирует очки из принятых ответов игрока за всю партию."""
-    return player.answers.aggregate(points=Sum('points_awarded', default=0))['points']
+def player_score(player, *, round_index=None):
+    """Суммирует очки игрока за партию или указанный раунд."""
+    answers = player.answers.all()
+    if round_index is not None:
+        questions = player.room.snapshot['rounds'][round_index]['questions']
+        answers = answers.filter(snapshot_question_id__in=[question['id'] for question in questions])
+    return answers.aggregate(points=Sum('points_awarded', default=0))['points']
 
 
 def player_state(player):
@@ -209,12 +213,20 @@ def player_state(player):
     if 'title' not in payload:
         payload['title'] = player.room.series.title
     payload.update(_question_state(player.room, include_prompt=False))
+    round_index = None
+    if player.room.phase in (
+        QuickRoom.Phase.QUESTION_MEDIA,
+        QuickRoom.Phase.QUESTION_OPEN,
+        QuickRoom.Phase.QUESTION_VERDICT,
+        QuickRoom.Phase.ROUND_RESULTS,
+    ):
+        round_index = player.room.current_round_index
     payload.update(
         player_id=player.pk,
         nickname=player.nickname,
         icon_key=player.icon_key,
         is_ready=player.is_ready,
-        score=player_score(player),
+        score=player_score(player, round_index=round_index),
     )
     if player.room.phase in (QuickRoom.Phase.QUESTION_OPEN, QuickRoom.Phase.QUESTION_VERDICT):
         question = current_snapshot_question(player.room)
