@@ -100,8 +100,28 @@
 .quickplay-screen[data-screen="host"][data-phase="question_reading"] .quickplay-header,
 .quickplay-screen[data-screen="host"][data-phase="question_reading"] .quickplay-error,
 .quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-media,
+.quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-stage,
 .quickplay-screen[data-screen="host"][data-phase="question_reading"] #quickplay-controls {
     display: none;
+}
+
+#quickplay-prompt h2 {
+    margin: 0;
+    font-size: clamp(1.75rem, 3.8vw, 3.5rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.quickplay-screen[data-phase="question_reading"] #quickplay-prompt {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    min-height: 55vh;
+    text-align: center;
+}
+
+.quickplay-screen[data-phase="question_reading"] #quickplay-prompt h2 {
+    font-size: clamp(2rem, 5vw, 4.5rem);
 }
 
 .quickplay-screen .timer-fill {
@@ -250,6 +270,58 @@
     border-bottom: 1px solid var(--color-border);
 }
 
+.quickplay-player-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+}
+
+.quickplay-podium {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: var(--space-2);
+    min-height: 12rem;
+    margin-bottom: var(--space-4);
+    text-align: center;
+}
+
+.quickplay-podium p {
+    margin: 0;
+}
+
+.quickplay-podium .quickplay-player-name {
+    font-size: clamp(1.75rem, 4vw, 3rem);
+    font-weight: 700;
+}
+
+.quickplay-podium .nav-icon {
+    width: 1.5em;
+    height: 1.5em;
+}
+
+.quickplay-podium-points {
+    font-size: var(--font-lg);
+    font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .quickplay-podium .quickplay-player-name,
+    .quickplay-podium-points {
+        animation: quickplay-reveal .25s ease-out both;
+    }
+}
+
+@keyframes quickplay-reveal {
+    from {
+        opacity: 0;
+        transform: translateY(.35rem);
+    }
+}
+
 .quickplay-options {
     display: grid;
     gap: .5rem;
@@ -280,8 +352,7 @@
     font-weight: 700;
 }
 
-.quickplay-screen img,
-.quickplay-screen video {
+#quickplay-media :is(img, video) {
     display: block;
     max-width: 100%;
     max-height: 55vh;
