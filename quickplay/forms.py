@@ -2,8 +2,10 @@ import unicodedata
 
 from django import forms
 
+from .models import QuickPlayer
 
-class JoinForm(forms.Form):
+
+class NicknameForm(forms.Form):
     """Проверяет игровой ник и готовит ключ для сравнения ников."""
     nickname = forms.CharField(max_length=50)
 
@@ -18,12 +20,18 @@ class JoinForm(forms.Form):
         return nickname
 
 
+class JoinForm(NicknameForm):
+    """Требует ник и иконку для нового участника."""
+
+    icon_key = forms.ChoiceField(choices=QuickPlayer.Icon.choices)
+
+
 class RoundIndexForm(forms.Form):
     """Проверяет индекс раунда для отметки готовности, запуска или перехода дальше."""
     round_index = forms.IntegerField(min_value=0)
 
 
-class RejoinForm(JoinForm):
+class RejoinForm(NicknameForm):
     """Проверяет прежний ник и индекс раунда для запроса на перенос."""
     round_index = forms.IntegerField(min_value=0)
 

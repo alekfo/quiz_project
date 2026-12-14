@@ -20,8 +20,21 @@
         <script defer src="{% static 'js/quickplay.js' %}"></script>
     {% endif %}
     {{ initial_state|json_script:"quickplay-initial" }}
+    {% if screen == 'host' or screen == 'invitation' %}
+        {% include "quickplay/_player_icons.html" %}
+    {% endif %}
     <section class="quickplay-screen card play-card" id="quickplay"
-             data-screen="{{ screen }}" data-token="{{ invite_token|default:'' }}">
+             data-screen="{{ screen }}" data-token="{{ invite_token|default:'' }}"
+             data-phase="{{ initial_state.phase }}">
+        {% if screen == 'host' %}
+            {% with background_path=user.background_static_path %}
+                {% if background_path %}
+                    <div class="site-background quickplay-presentation-background" aria-hidden="true">
+                        <img src="{% static background_path %}" alt="">
+                    </div>
+                {% endif %}
+            {% endwith %}
+        {% endif %}
         <form hidden id="quickplay-csrf">{% csrf_token %}</form>
         <header class="quickplay-header">
             <h1 id="quickplay-title">{{ initial_state.title|default:"Быстрая игра" }}</h1>
@@ -39,14 +52,37 @@
                     <form class="quiz-form" method="post" action="{% url 'quickplay:join' token=invite_token %}">
                         {% csrf_token %}
                         <label for="quickplay-nickname">Придумайте имя</label>
-                        <input id="quickplay-nickname" name="nickname" maxlength="50" required>
-                        <button class="btn btn-primary btn-lg" type="submit">Войти в игру</button>
+                        <input id="quickplay-nickname" name="nickname" value="{{ initial_state.nickname }}" maxlength="50" required>
+                        {% if initial_state.available_icons %}
+                            <fieldset class="background-choices">
+                                <legend>Выберите иконку</legend>
+                                <div class="quickplay-icon-options">
+                                    {% for icon in initial_state.available_icons %}
+                                        <label class="background-option">
+                                            <input class="visually-hidden" type="radio" name="icon_key"
+                                                   value="{{ icon.key }}" aria-label="{{ icon.label }}" required>
+                                            <svg class="nav-icon quickplay-player-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                                <use href="#quickplay-player-{{ icon.key }}"/>
+                                            </svg>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
+                            <button class="btn btn-primary btn-lg" type="submit">Войти в игру</button>
+                        {% else %}
+                            <p>Свободных иконок пока нет. Обновите страницу, чтобы проверить снова.</p>
+                        {% endif %}
                     </form>
                 {% endif %}
             {% endif %}
         </div>
         <div id="quickplay-media" hidden></div>
         <div id="quickplay-controls"></div>
+        {% if screen == 'host' %}
+            <footer class="quickplay-presentation-footer" id="quickplay-presentation-footer" hidden>
+                <button class="btn" type="button" id="quickplay-exit-presentation">Выйти из полноэкранного режима</button>
+            </footer>
+        {% endif %}
         {% if screen != 'invitation' or initial_state.can_rejoin %}
             <noscript><p>Для быстрой игры нужен JavaScript.</p></noscript>
         {% endif %}

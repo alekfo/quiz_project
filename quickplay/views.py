@@ -19,6 +19,7 @@ from .forms import AnswerForm, JoinForm, RejoinDecisionForm, RejoinForm, RoundIn
 from .models import QuickPlayer, QuickRejoinRequest, QuickRoom
 from .services import (
     ActiveQuickRoomExists,
+    IconTaken,
     InvalidAnswerOption,
     NicknameTaken,
     NoActivePlayers,
@@ -59,15 +60,15 @@ REJOIN_ATTEMPTS_PER_MINUTE = 30
 logger = logging.getLogger(__name__)
 
 
-def _screen_response(request, *, screen, state, token=None):
+def _screen_response(request, *, screen, state, token=None, status=200):
     """Отдаёт HTML для навигации браузера и JSON для запросов состояния."""
     if 'text/html' not in request.headers.get('Accept', ''):
-        return JsonResponse(state)
+        return JsonResponse(state, status=status)
     return render(request, 'quickplay/screen.html', {
         'screen': screen,
         'initial_state': state,
         'invite_token': token,
-    })
+    }, status=status)
 
 
 @login_required
@@ -129,6 +130,11 @@ def player_room(request, token):
 @ensure_csrf_cookie
 def invitation(request, token):
     """Выдаёт гостю состояние приглашения и CSRF-cookie для входа или переноса."""
+    return _invitation_response(request, token)
+
+
+def _invitation_response(request, token, *, nickname='', status=200):
+    """Показывает актуальную форму входа, сохраняя ник при повторном выборе."""
     is_html = 'text/html' in request.headers.get('Accept', '')
     started_at = perf_counter()
     try:
@@ -156,7 +162,18 @@ def invitation(request, token):
         'can_rejoin': room.phase == QuickRoom.Phase.ROUND_READY,
         'player_url': player_url,
     }
-    response = _screen_response(request, screen='invitation', state=state, token=token)
+    if state['can_join'] and player_url is None:
+        taken_icons = set(
+            room.players.filter(status=QuickPlayer.Status.ACTIVE)
+            .values_list('icon_key', flat=True)
+        )
+        state['available_icons'] = [
+            {'key': key, 'label': label}
+            for key, label in QuickPlayer.Icon.choices
+            if key not in taken_icons
+        ]
+        state['nickname'] = nickname
+    response = _screen_response(request, screen='invitation', state=state, token=token, status=status)
     if is_html:
         logger.info(
             'Открыто приглашение Quickplay: room_id=%s phase=%s can_join=%s '
@@ -202,21 +219,24 @@ def _invitation_retry_after(request, *, action, limit):
     return None
 
 
-def _join_error(request, token, *, reason, message, status, errors=None, headers=None):
+def _join_error(request, token, *, reason, message, status, errors=None, headers=None, nickname=None):
     """Показывает ошибку входа на приглашении или возвращает её как JSON."""
     is_html = 'text/html' in request.headers.get('Accept', '')
     logger.info('Вход в Quickplay отклонён: reason=%s mode=%s status=%s',
-                reason, 'html' if is_html else 'json', 302 if is_html else status)
+                reason, 'html' if is_html else 'json', 302 if is_html and nickname is None else status)
     if is_html:
         messages.error(request, message)
+        if nickname is not None:
+            return _invitation_response(request, token, nickname=nickname, status=status)
         return redirect('quickplay:invitation', token=token)
     payload = {'errors': errors} if errors is not None else {'error': message}
     return JsonResponse(payload, status=status, headers=headers)
 
 
 @require_POST
+@never_cache
 def join(request, token):
-    """Принимает ник по приглашению и сохраняет привязку игрока к сессии."""
+    """Принимает ник и иконку по приглашению и привязывает игрока к сессии."""
     retry_after = _invitation_retry_after(
         request, action='join', limit=JOIN_ATTEMPTS_PER_MINUTE,
     )
@@ -231,8 +251,16 @@ def join(request, token):
 
     form = JoinForm(request.POST)
     if not form.is_valid():
-        return _join_error(request, token, reason='invalid_nickname', message='Введите допустимый игровой ник.',
-                           status=400, errors=form.errors)
+        if 'nickname' in form.errors:
+            return _join_error(
+                request, token, reason='invalid_nickname',
+                message='Введите допустимый игровой ник.', status=400, errors=form.errors,
+            )
+        return _join_error(
+            request, token, reason='invalid_icon',
+            message='Выберите иконку.', status=400, errors=form.errors,
+            nickname=form.cleaned_data['nickname'],
+        )
 
     session_key = f'quickplay_player_{token}'
     try:
@@ -240,6 +268,7 @@ def join(request, token):
             invite_token=token,
             nickname=form.cleaned_data['nickname'],
             normalized_nickname=form.cleaned_data['normalized_nickname'],
+            icon_key=form.cleaned_data['icon_key'],
             session_binding=request.session.get(session_key),
         )
     except (QuizSeries.DoesNotExist, QuickRoom.DoesNotExist) as exc:
@@ -251,6 +280,12 @@ def join(request, token):
         return _join_error(request, token, reason='room_full', message='В комнате уже 20 игроков.', status=409)
     except NicknameTaken:
         return _join_error(request, token, reason='nickname_taken', message='Этот ник уже занят.', status=409)
+    except IconTaken:
+        return _join_error(
+            request, token, reason='icon_taken',
+            message='Эта иконка уже занята. Выберите другую.', status=409,
+            nickname=form.cleaned_data['nickname'],
+        )
 
     request.session[session_key] = {
         'player_id': player.pk,
