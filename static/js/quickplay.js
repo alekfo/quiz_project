@@ -7,6 +7,7 @@
     const screen = root.dataset.screen;
     const token = root.dataset.token;
     const stage = document.querySelector('#quickplay-stage');
+    const prompt = document.querySelector('#quickplay-prompt');
     const media = document.querySelector('#quickplay-media');
     const controls = document.querySelector('#quickplay-controls');
     const presentationFooter = document.querySelector('#quickplay-presentation-footer');
@@ -48,6 +49,7 @@
     let claimInProgress = false;
     let deadlineRefreshAt = 0;
     let invitationExpanded = false;
+    let presentedResults = null;
     let hadNativeFullscreen = false;
     if (screen === 'invitation') {
         try { invitationRequest = sessionStorage.getItem(storageKey); } catch {}
@@ -126,6 +128,7 @@
         clearTimeout(socketRetry);
         showError('Доступ к комнате закончился.');
         stage.replaceChildren();
+        if (prompt) prompt.hidden = true;
         controls.replaceChildren();
         media.replaceChildren();
         media.hidden = true;
@@ -234,6 +237,43 @@
         parent.append(list);
     }
 
+    function playerName(player) {
+        const label = element('span', undefined, 'quickplay-player-name');
+        const iconId = `quickplay-player-${player.icon_key}`;
+        if (document.getElementById(iconId)) {
+            const svgNamespace = 'http://www.w3.org/2000/svg';
+            const icon = document.createElementNS(svgNamespace, 'svg');
+            icon.setAttribute('class', 'nav-icon');
+            icon.setAttribute('viewBox', '0 0 24 24');
+            icon.setAttribute('aria-hidden', 'true');
+            const shape = document.createElementNS(svgNamespace, 'use');
+            shape.setAttribute('href', `#${iconId}`);
+            icon.append(shape);
+            label.append(icon);
+        }
+        label.append(element('span', player.nickname, 'players-status-name'));
+        return label;
+    }
+
+    async function revealStandings(panel, rows, tableRows) {
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        for (const [index, player] of rows.slice(0, 3).entries()) {
+            if (!panel.isConnected) return;
+            const name = playerName(player);
+            const points = element('p', `Очки: ${player.points}`, 'quickplay-podium-points');
+            points.hidden = true;
+            panel.replaceChildren(element('p', `Место: ${index + 1}`), name, points);
+            await wait(1000);
+            if (!panel.isConnected) return;
+            points.hidden = false;
+            await wait(1000);
+            if (!panel.isConnected) return;
+            tableRows[index].hidden = false;
+        }
+        for (const row of tableRows) row.hidden = false;
+        panel.remove();
+    }
+
     function standings(rows, heading) {
         stage.append(element('h2', heading));
         if (!rows.length) {
@@ -250,51 +290,56 @@
             head.append(cell);
         }
         const body = table.createTBody();
+        const resultKey = `${state.phase}:${state.round_index}`;
+        const animate = presentedResults !== resultKey
+            && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+        presentedResults = resultKey;
         for (const row of rows) {
             const tr = body.insertRow();
-            const cell = element('th', row.nickname + (row.status === 'excluded' ? ' · исключён' : ''));
+            tr.hidden = animate;
+            const cell = element('th');
+            cell.append(playerName(row));
+            if (row.status === 'excluded') cell.append(' · исключён');
             cell.scope = 'row';
             tr.append(cell);
             tr.insertCell().textContent = row.points;
+        }
+        if (animate) {
+            const panel = element('div', undefined, 'quickplay-podium');
+            stage.append(panel);
+            revealStandings(panel, rows, Array.from(body.rows));
         }
         wrapper.append(table);
         stage.append(wrapper);
     }
 
-    function paintPlayers(parent = stage, heading = 'Игроки') {
+    function paintPlayers(parent = stage, heading = 'Игроки', standings = null) {
         parent.append(element('h2', heading));
         const list = element('ul', undefined, 'quickplay-list');
-        for (const player of state.players || []) {
+        const byId = new Map((state.players || []).map(player => [player.id, player]));
+        const players = standings
+            ? standings.map(result => ({...byId.get(result.id), ...result}))
+            : byId.values();
+        for (const player of players) {
             const row = element('li');
-            const label = element('span', undefined, 'quickplay-player-name');
-            const iconId = `quickplay-player-${player.icon_key}`;
-            if (document.getElementById(iconId)) {
-                const svgNamespace = 'http://www.w3.org/2000/svg';
-                const icon = document.createElementNS(svgNamespace, 'svg');
-                icon.setAttribute('class', 'nav-icon');
-                icon.setAttribute('viewBox', '0 0 24 24');
-                icon.setAttribute('aria-hidden', 'true');
-                const shape = document.createElementNS(svgNamespace, 'use');
-                shape.setAttribute('href', `#${iconId}`);
-                icon.append(shape);
-                label.append(icon);
-            }
-            label.append(element('span', player.nickname, 'players-status-name'));
-            row.append(label);
+            row.append(playerName(player));
+            if (standings) row.append(element('strong', `Очки: ${player.points}`));
+            const actions = element('span', undefined, 'quickplay-player-actions');
             if (player.status === 'excluded') {
-                row.append(element('span', 'Исключён', 'tag tag-muted'));
+                actions.append(element('span', 'Исключён', 'tag tag-muted'));
             } else if (state.phase === 'round_ready') {
-                row.append(element('span', player.is_ready ? 'Готов' : 'Ждём готовности',
+                actions.append(element('span', player.is_ready ? 'Готов' : 'Ждём готовности',
                     player.is_ready ? 'tag tag-success' : 'tag tag-muted'));
             } else if (state.phase === 'question_open' || state.phase === 'question_verdict') {
                 const waiting = state.phase === 'question_open' ? 'Думает' : 'Пропустил';
-                row.append(element('span', player.has_answered ? 'Ответил' : waiting,
+                actions.append(element('span', player.has_answered ? 'Ответил' : waiting,
                     player.has_answered ? 'tag tag-success' : 'tag tag-muted'));
             }
             if (player.status === 'active') {
-                row.append(button('Исключить', () => confirmAction(`Исключить игрока «${player.nickname}»?`,
+                actions.append(button('Исключить', () => confirmAction(`Исключить игрока «${player.nickname}»?`,
                     () => act(`players/${player.id}/exclude/`)), 'btn-ghost'));
             }
+            row.append(actions);
             list.append(row);
         }
         if (list.childElementCount) parent.append(list);
@@ -370,8 +415,7 @@
 
     function paintMedia() {
         const question = state.question;
-        const visible = screen === 'host' && question?.media_url && question.media_kind
-            && (state.phase === 'question_media' || question.media_kind === 'image');
+        const visible = screen === 'host' && question?.media_url && question.media_kind;
         const key = visible ? question.media_url : '';
         if (key === mediaKey) return;
         mediaKey = key;
@@ -398,7 +442,7 @@
         }
         node.src = question.media_url;
         media.append(node);
-        if (node.tagName !== 'IMG') {
+        if (node.tagName !== 'IMG' && state.phase === 'question_media') {
             node.play().catch(failure => {
                 if (failure.name === 'NotAllowedError') showError('Нажмите «Воспроизвести» на плеере.');
             });
@@ -409,7 +453,7 @@
         const grid = element('div', undefined, 'lobby-grid quickplay-host-room');
         const roster = element('section', undefined, 'card quickplay-host-roster');
         const playerCount = state.players.filter(player => player.status === 'active').length;
-        paintPlayers(roster, `Игроки · ${playerCount}`);
+        paintPlayers(roster, `Игроки · ${playerCount}`, state.overall_standings);
         if (state.round) {
             const round = element('section', undefined, 'card quickplay-host-round');
             rules(round);
@@ -437,10 +481,9 @@
 
     function renderHost() {
         const phase = state.phase;
-        if (phase === 'question_reading' && state.question) {
-            stage.append(element('h2', state.question.text));
-            return;
-        }
+        prompt.hidden = !state.question;
+        if (state.question) prompt.replaceChildren(element('h2', state.question.text));
+        if (phase === 'question_reading') return;
         if (phase === 'lobby') {
             const hasPlayers = state.players.some(player => player.status === 'active');
             paintHostRoom();
@@ -451,14 +494,12 @@
         } else if (phase === 'round_ready') {
             paintHostRoom();
             paintTransfers();
-            if (state.overall_standings) standings(state.overall_standings, 'Общая таблица');
             const players = state.players.filter(player => player.status === 'active');
             addActions(controls, button('Начать раунд', () => act('round/start/', {round_index: state.round_index}),
-                'btn-primary btn-lg', !players.length || players.some(player => !player.is_ready)));
+                'btn-primary btn-lg btn-pulse', !players.length || players.some(player => !player.is_ready)));
         } else if (state.question) {
             const question = state.question;
             const path = `question/${question.id}/`;
-            stage.append(element('h2', question.text));
             paintOptions();
             paintTimer();
             if (question.fact) stage.append(element('p', question.fact));

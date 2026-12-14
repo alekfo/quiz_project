@@ -456,12 +456,16 @@ def media_finished(request, pk, question_id):
 @login_required
 @require_safe
 def question_media(request, pk, question_id):
-    """Отдаёт ведущему вложение текущего вопроса во время показа или приёма ответов."""
+    """Отдаёт ведущему вложение текущего вопроса до перехода к следующему."""
     try:
         room = get_host_room(host=request.user, room_id=pk)
     except QuickRoom.DoesNotExist as exc:
         raise Http404 from exc
-    if room.phase not in (QuickRoom.Phase.QUESTION_MEDIA, QuickRoom.Phase.QUESTION_OPEN):
+    if room.phase not in (
+        QuickRoom.Phase.QUESTION_MEDIA,
+        QuickRoom.Phase.QUESTION_OPEN,
+        QuickRoom.Phase.QUESTION_VERDICT,
+    ):
         raise Http404
 
     question = current_snapshot_question(room)

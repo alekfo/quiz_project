@@ -52,6 +52,10 @@
             {% endif %}
         </header>
         <p id="quickplay-error" class="quickplay-error" role="alert" hidden></p>
+        {% if screen == 'host' %}
+            <div id="quickplay-prompt" class="card" hidden></div>
+        {% endif %}
+        <div id="quickplay-media" hidden></div>
         <div id="quickplay-stage">
             {% if screen == 'invitation' %}
                 {% if initial_state.player_url %}
@@ -84,7 +88,6 @@
                 {% endif %}
             {% endif %}
         </div>
-        <div id="quickplay-media" hidden></div>
         <div id="quickplay-controls"></div>
         {% if screen == 'host' %}
             <footer class="quickplay-presentation-footer" id="quickplay-presentation-footer" hidden>

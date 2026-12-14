@@ -109,7 +109,7 @@ def _question_state(room, *, include_prompt):
             text=question['text'],
             media_kind=question['media_kind'] if question['media_name'] else '',
         )
-        if question['media_name'] and room.phase != QuickRoom.Phase.QUESTION_VERDICT:
+        if question['media_name']:
             payload['media_url'] = reverse(
                 'quickplay:question_media',
                 kwargs={'pk': room.pk, 'question_id': question['id']},
@@ -161,7 +161,7 @@ def _standings(room, *, round_index=None, player_id=None):
         answer_filter = Q(answers__snapshot_question_id__in=[question['id'] for question in questions])
     return players.annotate(
         points=Sum('answers__points_awarded', filter=answer_filter, default=0),
-    ).order_by('-points', 'pk').values('id', 'nickname', 'status', 'points')
+    ).order_by('-points', 'pk').values('id', 'nickname', 'icon_key', 'status', 'points')
 
 
 def host_state(room):
