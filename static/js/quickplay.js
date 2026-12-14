@@ -224,7 +224,7 @@
     function rules(parent = stage) {
         if (!state.round) return;
         parent.append(element('h2', `Раунд ${state.round_index + 1} из ${state.round_count} · ${state.round.subject}`));
-        if (state.description) parent.append(element('p', state.description));
+        if (screen === 'player' && state.description) parent.append(element('p', state.description));
         const list = element('ul', undefined, 'start-rules');
         list.append(
             element('li', `Вопросов: ${state.round.question_count} · На ответ: ${state.round.time_limit_seconds} с`),
@@ -261,8 +261,8 @@
         stage.append(wrapper);
     }
 
-    function paintPlayers(parent = stage) {
-        parent.append(element('h2', 'Игроки'));
+    function paintPlayers(parent = stage, heading = 'Игроки') {
+        parent.append(element('h2', heading));
         const list = element('ul', undefined, 'quickplay-list');
         for (const player of state.players || []) {
             const row = element('li');
@@ -406,32 +406,33 @@
     }
 
     function paintHostRoom() {
-        const grid = element('div', undefined, 'lobby-grid');
+        const grid = element('div', undefined, 'lobby-grid quickplay-host-room');
+        const roster = element('section', undefined, 'card quickplay-host-roster');
+        const playerCount = state.players.filter(player => player.status === 'active').length;
+        paintPlayers(roster, `Игроки · ${playerCount}`);
+        if (state.round) {
+            const round = element('section', undefined, 'card quickplay-host-round');
+            rules(round);
+            grid.append(round, roster);
+        }
         if (state.invite_url) {
-            const invitation = element('section', undefined, 'card lobby-card');
-            invitation.append(element('h2', 'Приглашение'));
             if (state.phase === 'lobby') {
+                const invitation = element('section', undefined, 'card lobby-card quickplay-host-invitation');
+                invitation.append(element('h2', 'Приглашение'));
                 invitation.append(invitationCard(state.invite_url));
+                grid.append(invitation);
             } else {
-                const details = element('details', undefined, 'disclosure quickplay-invite-disclosure');
+                const details = element('details', undefined, 'card quickplay-host-invitation');
                 details.open = invitationExpanded;
                 details.addEventListener('toggle', () => {
                     if (details.isConnected) invitationExpanded = details.open;
                 });
-                details.append(element('summary', 'Показать приглашение', 'btn'), invitationCard(state.invite_url));
-                invitation.append(details);
+                details.append(element('summary', 'Приглашение'), invitationCard(state.invite_url));
+                grid.append(details);
             }
-            grid.append(invitation);
         }
-        const roster = element('section', undefined, 'card');
-        paintPlayers(roster);
-        grid.append(roster);
+        if (!state.round) grid.append(roster);
         stage.append(grid);
-        if (state.round) {
-            const round = element('section', undefined, 'card');
-            rules(round);
-            stage.append(round);
-        }
     }
 
     function renderHost() {
@@ -670,6 +671,7 @@
     function render() {
         if (revoked) return;
         const nickname = document.querySelector('#quickplay-nickname')?.value || '';
+        const rosterScroll = stage.querySelector('.quickplay-host-roster .quickplay-list')?.scrollTop || 0;
         stage.replaceChildren();
         controls.replaceChildren();
         timer = null;
@@ -683,6 +685,8 @@
         if (screen === 'host') renderHost();
         else if (screen === 'player') renderPlayer();
         else renderInvitation(nickname);
+        const roster = stage.querySelector('.quickplay-host-roster .quickplay-list');
+        if (roster) roster.scrollTop = rosterScroll;
         paintMedia();
     }
 
