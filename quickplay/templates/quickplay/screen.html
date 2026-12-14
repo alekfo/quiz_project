@@ -47,7 +47,10 @@
                         {% endif %}
                         <strong class="players-status-name">{{ initial_state.nickname }}</strong>
                     </span>
-                    <p class="play-score">Ваш счёт <strong id="quickplay-score" class="play-score-value">{{ initial_state.score }}</strong></p>
+                    <p class="play-score">
+                        <span id="quickplay-score-label">Общий счёт</span>
+                        <strong id="quickplay-score" class="play-score-value">{{ initial_state.score }}</strong>
+                    </p>
                 </div>
             {% endif %}
         </header>
