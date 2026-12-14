@@ -9,6 +9,8 @@
     const stage = document.querySelector('#quickplay-stage');
     const media = document.querySelector('#quickplay-media');
     const controls = document.querySelector('#quickplay-controls');
+    const presentationFooter = document.querySelector('#quickplay-presentation-footer');
+    document.querySelector('#quickplay-exit-presentation')?.addEventListener('click', leavePresentation);
     const title = document.querySelector('#quickplay-title');
     const status = document.querySelector('#quickplay-status');
     const scoreValue = document.querySelector('#quickplay-score');
@@ -202,28 +204,34 @@
         const copy = button('Копировать ссылку', async () => {
             try {
                 await navigator.clipboard.writeText(url);
-                copy.textContent = 'Ссылка скопирована';
             } catch {
                 field.focus();
                 field.select();
-                showError('Скопируйте выделенную ссылку.');
+                try {
+                    if (!document.execCommand('copy')) throw new Error();
+                    copy.focus();
+                } catch {
+                    window.QuizCrowd.showToast('Скопируйте выделенную ссылку вручную', 'error');
+                    return;
+                }
             }
+            window.QuizCrowd.showToast('Ссылка скопирована', 'success');
         });
         box.append(field, copy);
         return box;
     }
 
-    function rules() {
+    function rules(parent = stage) {
         if (!state.round) return;
-        stage.append(element('h2', `Раунд ${state.round_index + 1} из ${state.round_count} · ${state.round.subject}`));
-        if (state.description) stage.append(element('p', state.description));
+        parent.append(element('h2', `Раунд ${state.round_index + 1} из ${state.round_count} · ${state.round.subject}`));
+        if (state.description) parent.append(element('p', state.description));
         const list = element('ul', undefined, 'start-rules');
         list.append(
             element('li', `Вопросов: ${state.round.question_count} · На ответ: ${state.round.time_limit_seconds} с`),
             element('li', state.round.dynamic_scoring_mode ? '⚡ Блиц-раунд · Чем быстрее верный ответ, тем больше очков.'
                 : `Очков за верный ответ: ${state.round.points_per_correct}`),
         );
-        stage.append(list);
+        parent.append(list);
     }
 
     function standings(rows, heading) {
@@ -253,12 +261,25 @@
         stage.append(wrapper);
     }
 
-    function paintPlayers() {
-        stage.append(element('h2', 'Игроки'));
+    function paintPlayers(parent = stage) {
+        parent.append(element('h2', 'Игроки'));
         const list = element('ul', undefined, 'quickplay-list');
         for (const player of state.players || []) {
             const row = element('li');
-            const label = element('span', player.nickname, 'players-status-name');
+            const label = element('span', undefined, 'quickplay-player-name');
+            const iconId = `quickplay-player-${player.icon_key}`;
+            if (document.getElementById(iconId)) {
+                const svgNamespace = 'http://www.w3.org/2000/svg';
+                const icon = document.createElementNS(svgNamespace, 'svg');
+                icon.setAttribute('class', 'nav-icon');
+                icon.setAttribute('viewBox', '0 0 24 24');
+                icon.setAttribute('aria-hidden', 'true');
+                const shape = document.createElementNS(svgNamespace, 'use');
+                shape.setAttribute('href', `#${iconId}`);
+                icon.append(shape);
+                label.append(icon);
+            }
+            label.append(element('span', player.nickname, 'players-status-name'));
             row.append(label);
             if (player.status === 'excluded') {
                 row.append(element('span', 'Исключён', 'tag tag-muted'));
@@ -276,8 +297,8 @@
             }
             list.append(row);
         }
-        if (list.childElementCount) stage.append(list);
-        else stage.append(element('p', 'Пока никто не вошёл.'));
+        if (list.childElementCount) parent.append(list);
+        else parent.append(element('p', 'Пока никто не вошёл.'));
     }
 
     function paintTransfers() {
@@ -384,6 +405,35 @@
         }
     }
 
+    function paintHostRoom() {
+        const grid = element('div', undefined, 'lobby-grid');
+        if (state.invite_url) {
+            const invitation = element('section', undefined, 'card lobby-card');
+            invitation.append(element('h2', 'Приглашение'));
+            if (state.phase === 'lobby') {
+                invitation.append(invitationCard(state.invite_url));
+            } else {
+                const details = element('details', undefined, 'disclosure quickplay-invite-disclosure');
+                details.open = invitationExpanded;
+                details.addEventListener('toggle', () => {
+                    if (details.isConnected) invitationExpanded = details.open;
+                });
+                details.append(element('summary', 'Показать приглашение', 'btn'), invitationCard(state.invite_url));
+                invitation.append(details);
+            }
+            grid.append(invitation);
+        }
+        const roster = element('section', undefined, 'card');
+        paintPlayers(roster);
+        grid.append(roster);
+        stage.append(grid);
+        if (state.round) {
+            const round = element('section', undefined, 'card');
+            rules(round);
+            stage.append(round);
+        }
+    }
+
     function renderHost() {
         const phase = state.phase;
         if (phase === 'question_reading' && state.question) {
@@ -392,24 +442,13 @@
         }
         if (phase === 'lobby') {
             const hasPlayers = state.players.some(player => player.status === 'active');
-            stage.append(invitationCard(state.invite_url));
-            paintPlayers();
+            paintHostRoom();
             addActions(controls, button('Начать квиз', () => {
                 present();
                 act('begin/');
-            }, 'btn-primary btn-lg', !hasPlayers));
+            }, 'btn-primary btn-lg btn-pulse', !hasPlayers));
         } else if (phase === 'round_ready') {
-            if (state.invite_url) {
-                const details = element('details', undefined, 'disclosure quickplay-invite-disclosure');
-                details.open = invitationExpanded;
-                details.addEventListener('toggle', () => {
-                    if (details.isConnected) invitationExpanded = details.open;
-                });
-                details.append(element('summary', 'Показать приглашение', 'btn'), invitationCard(state.invite_url));
-                stage.append(details);
-            }
-            rules();
-            paintPlayers();
+            paintHostRoom();
             paintTransfers();
             if (state.overall_standings) standings(state.overall_standings, 'Общая таблица');
             const players = state.players.filter(player => player.status === 'active');
@@ -442,9 +481,7 @@
             addActions(controls, button('Завершить игру', () => confirmAction(
                 'Завершить игру и показать итог? Набранные очки сохранятся.', () => act('finish/')), 'btn-danger'));
         }
-        if (root.classList.contains('is-presenting')) {
-            addActions(controls, button('Выйти из полноэкранного режима', leavePresentation, 'btn-ghost'));
-        } else if (phase !== 'lobby') {
+        if (!root.classList.contains('is-presenting') && phase !== 'lobby') {
             addActions(controls, button('На весь экран', present, 'btn-ghost'));
         }
     }
@@ -637,6 +674,9 @@
         controls.replaceChildren();
         timer = null;
         root.dataset.phase = state.phase;
+        if (presentationFooter) {
+            presentationFooter.hidden = !root.classList.contains('is-presenting') || state.phase === 'question_reading';
+        }
         status.hidden = false;
         status.textContent = phases[state.phase] || 'Быстрая игра';
         if (state.title) title.textContent = state.title;

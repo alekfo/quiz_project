@@ -46,6 +46,10 @@ class NicknameTaken(Exception):
     pass
 
 
+class IconTaken(Exception):
+    """Выбранная иконка уже занята действующим игроком."""
+
+
 class PlayersNotReady(Exception):
     """Раунд ждёт хотя бы одного действующего игрока и готовности всех участников."""
 
@@ -157,7 +161,7 @@ def _lock_invited_room(invite_token):
 
 
 @transaction.atomic
-def join_room(*, invite_token, nickname, normalized_nickname, session_binding):
+def join_room(*, invite_token, nickname, normalized_nickname, icon_key, session_binding):
     """Возвращает игрока по действующей сессии или добавляет его в открытое лобби."""
     room, now = _lock_invited_room(invite_token)
     active_players = room.players.filter(status=QuickPlayer.Status.ACTIVE)
@@ -175,11 +179,14 @@ def join_room(*, invite_token, nickname, normalized_nickname, session_binding):
         raise RoomFull
     if active_players.filter(normalized_nickname=normalized_nickname).exists():
         raise NicknameTaken
+    if active_players.filter(icon_key=icon_key).exists():
+        raise IconTaken
 
     player = QuickPlayer.objects.create(
         room=room,
         nickname=nickname,
         normalized_nickname=normalized_nickname,
+        icon_key=icon_key,
     )
     room.expires_at = now + ROOM_LIFETIME
     room.save(update_fields=['expires_at'])

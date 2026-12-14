@@ -169,7 +169,7 @@ def host_state(room):
     payload = _room_state(room)
     payload.update(_question_state(room, include_prompt=True))
     payload['players'] = list(
-        room.players.order_by('pk').values('id', 'nickname', 'status', 'is_ready'),
+        room.players.order_by('pk').values('id', 'nickname', 'icon_key', 'status', 'is_ready'),
     )
     if room.phase in (QuickRoom.Phase.LOBBY, QuickRoom.Phase.ROUND_READY):
         payload['invite_url'] = reverse('quickplay:invitation', kwargs={'token': room.invite_token})
@@ -206,6 +206,8 @@ def player_score(player):
 def player_state(player):
     """Возвращает игроку состояние вопроса, личный вердикт или результат."""
     payload = _room_state(player.room)
+    if 'title' not in payload:
+        payload['title'] = player.room.series.title
     payload.update(_question_state(player.room, include_prompt=False))
     payload.update(
         player_id=player.pk,

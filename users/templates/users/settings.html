@@ -51,29 +51,38 @@
                 </span>
             </div>
             <div class="settings-row">
-                <form method="post" action="{% url 'users:settings' %}" class="settings-background-form">
-                    {% csrf_token %}
-                    <fieldset class="background-choices">
-                        <legend class="settings-field-legend">Фон сайта</legend>
-                        {{ background_form.background.errors }}
-                        <div class="background-options">
-                            {% for option in background_form.background %}
-                                <label class="background-option">
-                                    {{ option.tag }}
-                                    <span class="background-swatch">
-                                        {% if option.data.value.instance %}
-                                            <img src="{% static option.data.value.instance.static_path %}" alt="" loading="lazy">
-                                        {% endif %}
-                                    </span>
-                                    <span>{{ option.choice_label }}</span>
-                                </label>
-                            {% endfor %}
+                <details class="disclosure settings-background-picker"{% if background_form.errors %} open{% endif %}>
+                    <summary class="btn">
+                        Фон сайта
+                        <svg class="btn-icon disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="m6 9 6 6 6-6"/>
+                        </svg>
+                    </summary>
+                    <form method="post" action="{% url 'users:settings' %}" class="settings-background-form">
+                        {% csrf_token %}
+                        {{ background_form.non_field_errors }}
+                        <fieldset class="background-choices">
+                            <legend class="visually-hidden">Фон сайта</legend>
+                            {{ background_form.background.errors }}
+                            <div class="background-options">
+                                {% for option in background_form.background %}
+                                    <label class="background-option">
+                                        {{ option.tag }}
+                                        <span class="background-swatch">
+                                            {% if option.data.value.instance %}
+                                                <img src="{% static option.data.value.instance.static_path %}" alt="" loading="lazy">
+                                            {% endif %}
+                                        </span>
+                                        <span>{{ option.choice_label }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </fieldset>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Сохранить фон</button>
                         </div>
-                    </fieldset>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Сохранить фон</button>
-                    </div>
-                </form>
+                    </form>
+                </details>
             </div>
         </section>
         <section class="card settings-section" aria-labelledby="documents-heading">
