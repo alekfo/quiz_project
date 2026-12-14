@@ -50,9 +50,47 @@
     font-size: var(--font-lg);
 }
 
-.quickplay-screen .lobby-grid .lobby-card > :is(.quickplay-invite, .quickplay-invite-disclosure) {
+.quickplay-host-invitation .quickplay-invite {
     width: 100%;
     margin: 0;
+}
+
+.quickplay-host-invitation[open] .quickplay-invite {
+    margin-top: var(--space-3);
+}
+
+.quickplay-host-invitation > summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.quickplay-host-roster .quickplay-list {
+    max-height: 16rem;
+    overflow-y: auto;
+}
+
+@media (min-width: 900px) {
+    .quickplay-host-room {
+        grid-template-areas: "invitation roster" "round roster";
+        grid-template-rows: max-content auto;
+    }
+
+    .quickplay-screen[data-phase="lobby"] .quickplay-host-room {
+        grid-template-areas: "invitation roster";
+        grid-template-rows: auto;
+    }
+
+    .quickplay-host-invitation {
+        grid-area: invitation;
+    }
+
+    .quickplay-host-roster {
+        grid-area: roster;
+    }
+
+    .quickplay-host-round {
+        grid-area: round;
+    }
 }
 
 .quickplay-presentation-background {
@@ -138,10 +176,6 @@
     margin-block: 1rem;
 }
 
-.quickplay-invite-disclosure {
-    margin-block-end: 1rem;
-}
-
 .quickplay-invite canvas {
     width: min(100%, 16rem);
     height: auto;
@@ -186,6 +220,24 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+}
+
+.quickplay-player-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-2);
+}
+
+.quickplay-player-summary .quickplay-player-icon {
+    width: 2rem;
+    height: 2rem;
+}
+
+.quickplay-player-summary .play-score {
+    margin: 0;
 }
 
 .quickplay-list li {

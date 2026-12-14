@@ -212,6 +212,7 @@ def player_state(player):
     payload.update(
         player_id=player.pk,
         nickname=player.nickname,
+        icon_key=player.icon_key,
         is_ready=player.is_ready,
         score=player_score(player),
     )
