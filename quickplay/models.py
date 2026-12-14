@@ -66,7 +66,31 @@ class QuickRoom(models.Model):
 
 
 class QuickPlayer(models.Model):
-    """Хранит ник, готовность, статус и версию доступа игрока к комнате."""
+    """Хранит ник, иконку, готовность, статус и версию доступа игрока."""
+
+    class Icon(models.TextChoices):
+        """Ключи и подписи иконок из согласованного набора."""
+
+        FOX = 'fox', 'Лиса'
+        PANDA = 'panda', 'Панда'
+        CAT = 'cat', 'Кот'
+        DOG = 'dog', 'Пёс'
+        FROG = 'frog', 'Лягушка'
+        PENGUIN = 'penguin', 'Пингвин'
+        OWL = 'owl', 'Сова'
+        OCTOPUS = 'octopus', 'Осьминог'
+        TURTLE = 'turtle', 'Черепаха'
+        BUTTERFLY = 'butterfly', 'Бабочка'
+        UNICORN = 'unicorn', 'Единорог'
+        DRAGON = 'dragon', 'Дракон'
+        ROBOT = 'robot', 'Робот'
+        GHOST = 'ghost', 'Привидение'
+        ROCKET = 'rocket', 'Ракета'
+        PLANET = 'planet', 'Планета'
+        BOLT = 'bolt', 'Молния'
+        CLOVER = 'clover', 'Клевер'
+        WATERMELON = 'watermelon', 'Арбуз'
+        MUSHROOM = 'mushroom', 'Гриб'
 
     class Status(models.TextChoices):
         """Различает действующих и исключённых игроков."""
@@ -81,6 +105,7 @@ class QuickPlayer(models.Model):
     )
     nickname = models.CharField(max_length=50)
     normalized_nickname = models.CharField(max_length=255)
+    icon_key = models.CharField(max_length=10, choices=Icon.choices, null=True, blank=True)
     status = models.CharField(
         max_length=8,
         choices=Status.choices,
@@ -90,13 +115,18 @@ class QuickPlayer(models.Model):
     access_version = models.PositiveIntegerField(default=1)
 
     class Meta:
-        """Требует уникальный нормализованный ник среди действующих игроков комнаты."""
+        """Требует уникальные ники и выбранные иконки среди действующих игроков."""
 
         constraints = [
             models.UniqueConstraint(
                 fields=['room', 'normalized_nickname'],
                 condition=models.Q(status='active'),
                 name='quickplay_unique_active_nickname',
+            ),
+            models.UniqueConstraint(
+                fields=['room', 'icon_key'],
+                condition=models.Q(status='active', icon_key__isnull=False),
+                name='quickplay_unique_active_icon',
             ),
         ]
 
