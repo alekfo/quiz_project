@@ -57,7 +57,7 @@
 - [TODO.md](TODO.md) — открытые задачи, баги и результаты проверок. При противоречии старой записи сначала проверь код и более поздние записи.
 - [FRONTEND.md](FRONTEND.md) — обязательные дизайн-решения и контракты фронтенда.
 - [quiz_project_plan.md](plans/quiz_project_plan.md) — архитектура, сценарии, этапы; часть разделов описывает целевое, а не реализованное состояние.
-- [dev_server.md](dev_server.md) — действующий dev-деплой, SSH, Docker, CI/CD и общий nginx другого проекта. Прочитай перед любой задачей по инфраструктуре.
+- [dev_server.md](dev_server.md) — действующий dev-деплой, SSH, Docker, CI/CD и собственный nginx QuizCrowd. Прочитай перед любой задачей по инфраструктуре. История сбоев и замеры — в [плане диагностики](plans/iphone_connection_bug.md).
 - [PROJECT_HISTORY.md](PROJECT_HISTORY.md) — прежняя подробная сводка из AGENTS.md, архивирована 2026-11-09 без потери текста. Читать для истории конкретного решения, не целиком при каждом старте.
 - [plans/](plans/) — планы проекта и справка по медиа. [learning/](learning/) — учебные разборы Django-форм, Redis и WebSocket. [previews/](previews/) — автономные HTML-стенды для согласования интерфейса.
 - Локальные навыки — `.agents/skills/`: `session-review`, `pitfalls-check`, `safe-cache-test`. Последний обязателен перед ручной проверкой login/register через shell/Client.
@@ -70,7 +70,7 @@
 
 **QuizApp** — создание и прохождение викторин вручную и с AI, соло и мультиплеер, подписки на авторов, лайки и сохранение квизов.
 
-Стек: Django 6.0.7 (sync views), Django Templates + HTMX, Channels + Redis для WebSocket, Daphne (ASGI), Docker Compose + PostgreSQL 16 на dev-сервере, общий nginx проекта PrepMate. Локально и в CI возможна SQLite согласно settings. **Celery пока не подключён**, AI-запрос выполняется синхронно.
+Стек: Django 6.0.7 (sync views), Django Templates + HTMX, Channels + Redis для WebSocket, Daphne (ASGI), Docker Compose + PostgreSQL 16 на dev-сервере, собственный `quiz-nginx` с HTTP/2. Локально и в CI возможна SQLite согласно settings. **Celery пока не подключён**, AI-запрос выполняется синхронно.
 
 ### Архитектурные ограничения
 
@@ -81,7 +81,11 @@
 - Хост комнаты может не быть игроком: роль ведущего-наблюдателя допустима, не создавай ему ответов и участия автоматически.
 - WebSocket-уведомления об изменениях БД отправляются после коммита транзакции (`transaction.on_commit`).
 
-### Текущее состояние (на момент последнего обновления этого файла — 2026-12-14)
+### Текущее состояние (на момент последнего обновления этого файла — 2026-12-15)
+
+- **Сессия 2026-12-15. Отдельный nginx и проверка HTTPS.** Codex по согласованному diff изменил `docker-compose.yml`, `nginx/nginx.conf` и `.github/workflows/ci.yml`. Пользователь задеплоил `4e62140` из `release`. На dev также вошли изменения Quickplay из `f86c5d9`. Локально 411 тестов за 7,526 с, OK.
+  - Контейнеры PrepMate остановлены, данные сохранены. Пользователь переключил хук Certbot на QuizProject. Ручной запуск и reload проверены, автоматическое продление ещё не наблюдали.
+  - После перехода пользователь подтвердил работу с iPhone и Windows. В логах 13 HTTP/2-запросов браузера iPhone через два соединения и 36 с Windows через одно. На обоих устройствах зафиксирован WebSocket 101. Причина прежних зависаний не установлена. Отчёт передан Timeweb. Повторные проверки — в [TODO.md](TODO.md#критический-инцидент-2026-12-09-недоступность-quizcrowd-и-prepstats-на-iphone).
 
 - **Сессия 2026-12-14. Quickplay, настройки и фоны карточек.** PR #35 (`b4a2198`, реализация `033c8bc`) вошёл в `release`. Правки бэкенда внёс Codex по подтверждённым diff. Применение миграции `quickplay.0002` и вход гостей подтверждены логами dev.
   - Гость выбирает ник и одну из 20 цветных SVG-иконок. `QuickPlayer.icon_key` уникален среди действующих игроков комнаты. При конфликте форма возвращается с введённым ником, актуальными вариантами и сообщением. Выбор проходит обычным POST. Иконки видны рядом с никами у ведущего.
@@ -186,8 +190,7 @@
 - SSH: `ssh prepstats`; серверный пользователь/каталог — `/home/alek_fo`. QuizApp: `/home/alek_fo/quiz_project`, сайт `https://quizcrowd.online`.
 - **Dev/staging — ветка `release`**. Push в release после успешного CI запускает `deploy-dev` из `.github/workflows/ci.yml`. Push/PR в main и release запускают проверки; prod-деплой main пока закомментирован.
 - CI: установка зависимостей → `manage.py check` → `makemigrations --check --dry-run` → весь `manage.py test`.
-- Deploy-dev: pull release → build сервиса web → recreate web → reload `prepmate-nginx-1`. Entrypoint контейнера применяет миграции, собирает статику и запускает Daphne.
-- **Своего nginx у QuizApp нет.** Порты 80/443 и сертификаты обслуживает `prepmate-nginx-1` другого проекта. Его конфиг: `/home/alek_fo/PrepMate/nginx/nginx.conf`; локальная копия: `/home/aleksey/PycharmProjects/PrepMate/nginx/nginx.conf`. Это отдельный репозиторий с собственным CI/CD; в PrepMate release запускает проверки, автоматический деплой — main.
-- Общая сеть — `prepmate_default`. Upstream QuizApp — `quiz-web:8000`, PrepStats — `prepmate-web-1:8000`. **Не использовать `web:8000`** в общем nginx: оба Compose-проекта имеют алиас web; запросы уходят в чужой Django и получают 400 из-за ALLOWED_HOSTS.
-- При обычном пересоздании web нужен reload nginx для обновления адреса upstream. Если git заменил сам отдельно смонтированный nginx.conf, reload может читать старый inode: нужно **пересоздать только nginx** из PrepMate (`docker compose up -d --no-deps --force-recreate nginx`). Оба web-приложения должны быть запущены до старта nginx. Подробные команды и диагностика — [dev_server.md](dev_server.md).
-- Серверные действия выполняй только в пределах запроса. Учитывай, что nginx общий: его пересоздание кратковременно затрагивает оба сайта. Коммиты/пуши и деплой делает пользователь, если прямо не поручил их Codex.
+- Deploy-dev выполняет pull release, сборку web, `docker compose up -d`, затем проверку и reload сервиса `nginx`. Entrypoint web ждёт PostgreSQL и Redis, применяет миграции, собирает статику и запускает Daphne. Healthcheck ожидает 302 на `/` с Host quizcrowd.online.
+- Порты 80/443 обслуживает `quiz-nginx`. Каталог `nginx/` монтируется в `/etc/nginx/conf.d` только для чтения. Upstream `web:8000` доступен в сети `proxy` только для web и nginx. БД и Redis подключены к `internal` вместе с web.
+- После пересоздания web проверить `docker compose exec -T nginx nginx -t` и выполнить reload для обновления адреса upstream. Подробности и история прежней схемы — в [dev_server.md](dev_server.md).
+- Серверные действия выполняй только в пределах запроса. PrepMate оставлен выключенным. Его прежний nginx претендует на те же порты. Коммиты, пуши и деплой делает пользователь, если прямо не поручил их Codex.
