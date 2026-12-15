@@ -18,9 +18,9 @@
   Работают повторная отправка подтверждения, смена пароля и сброс через письмо. Подключены «О проекте»,
   политика конфиденциальности и публичная оферта.
 - Код медиа в `8d512d1`, на dev развернут по подтверждению пользователя. Открытые проверки
-  в [TODO.md](../TODO.md), настройки общего nginx в [dev_server.md](../dev_server.md).
+  в [TODO.md](../TODO.md), настройки собственного nginx QuizCrowd в [dev_server.md](../dev_server.md).
 
-Актуализация 2026-11-26: рабочие инструкции — [AGENTS.md](../AGENTS.md), инфраструктура и CI/CD — [dev_server.md](../dev_server.md), актуальные контракты фронтенда — [FRONTEND.md](../FRONTEND.md). Старые датированные описания ниже отражают состояние на свою дату.
+Актуализация 2026-12-15: рабочие инструкции — [AGENTS.md](../AGENTS.md), инфраструктура и CI/CD — [dev_server.md](../dev_server.md), актуальные контракты фронтенда — [FRONTEND.md](../FRONTEND.md). Старые датированные описания ниже отражают состояние на свою дату.
 
 ## Статистика, рейтинги и достижения — первая реализация 2026-11-25
 
@@ -64,7 +64,7 @@
 | AI-генерация | DeepSeek через OpenAI-совместимый SDK; `_ask_deepseek`, `DEEPSEEK_API_KEY`, default `BASE_AI_MODEL=deep_seek`; Claude-прокси — альтернативный путь |
 | Фронтенд | Django Templates + HTMX                                                                                                                                                 |
 | Деплой | Dev/staging: `ssh prepstats`, Docker Compose, ветка `release`; production пока не развёрнут |
-| Веб-сервер | Daphne (ASGI) + общий nginx проекта PrepMate; dev-деплой выполнен, см. Этап 6 и `dev_server.md` |
+| Веб-сервер | Daphne (ASGI) и `quiz-nginx` с HTTP/2 на dev. См. этап 6 и [dev_server.md](../dev_server.md) |
 
 ---
 
@@ -135,14 +135,16 @@
 
 ### Этап 6 — Деплой на сервер
 
-Состояние на 2026-11-09: **dev/staging работает**, production остаётся отдельным этапом. Подробная схема и команды — [dev_server.md](../dev_server.md).
+Состояние на 2026-12-15: **dev/staging работает**, production остаётся отдельным этапом. Подробная схема и команды — [dev_server.md](../dev_server.md).
 
 - [x] Dev-сервер `ssh prepstats`, `/home/alek_fo/quiz_project`, домен `quizcrowd.online`, HTTPS.
 - [x] Docker Compose: `quiz-web`, PostgreSQL 16 (`quiz-db`), Redis 7 (`quiz-redis`), постоянные volumes.
 - [x] Daphne (ASGI) обслуживает HTTP и WebSocket; entrypoint ждёт БД/Redis, применяет миграции и собирает статику.
-- [x] Общий nginx **другого проекта PrepMate** (`prepmate-nginx-1`, конфиг `/home/alek_fo/PrepMate/nginx/nginx.conf`), проксирование `/ws/`, static/media и TLS обоих доменов.
+- [x] С `4e62140` QuizCrowd использует собственный `nginx/nginx.conf`, TLS и HTTP/2. `/ws/` проксируется с Upgrade по HTTP/1.1. Статика и медиа монтируются только для чтения, приватные вложения выдаются через internal location.
 - [x] CI на push/PR main/release; автоматический dev-деплой после успешных проверок только на **push release**. Prod-job main закомментирован.
-- [x] Исправлена коллизия DNS-алиаса `web`: nginx использует `prepmate-web-1:8000` и `quiz-web:8000`. При замене отдельно смонтированного nginx.conf нужен recreate nginx; одного reload может быть недостаточно.
+- [x] Сеть `proxy` объединяет только nginx и web, адрес приложения — `web:8000`. Web, БД и Redis связаны через `internal`. Каталог конфигурации монтируется целиком. После запуска Compose workflow проверяет и перезагружает nginx.
+- [x] Пользователь переключил хук Certbot на QuizProject. Ручной reload проверен. Контейнеры PrepMate оставлены выключенными.
+- [ ] Подтвердить автоматическое обновление сертификата и устойчивость подключения на разных сетях. [Измерения 4–15 декабря](iphone_connection_bug.md).
 - [ ] Отдельный production-сервер и включение production-деплоя main.
 - [ ] `settings/base.py` / `development.py` / `production.py` — настройки пока одним файлом.
 - [ ] Celery worker / beat — пока не реализованы; Redis сейчас используется для Channels.

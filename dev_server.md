@@ -1,5 +1,65 @@
 # Тестовый сервер: как устроен и как работает
 
+## Действующая схема dev с 15 декабря 2026 года
+
+Ветка `release`, деплой `4e62140` проверен на ВМ. QuizCrowd обслуживает
+собственный `quiz-nginx`. Контейнеры PrepMate остановлены, их тома сохранены.
+Старая конфигурация PrepMate и его workflow не отключены в репозитории.
+Не запускайте второй прокси на занятых портах 80 и 443.
+
+| Сеть Compose | Сервисы |
+|---|---|
+| `proxy` | `nginx` и `web` |
+| `internal` | `web`, `quiz-db` и `quiz-redis` |
+
+- В `~/quiz_project` команда `docker compose up -d` поднимает четыре сервиса.
+  Entrypoint web ждёт БД и Redis, выполняет миграции и collectstatic,
+  запускает Daphne. Healthcheck ожидает 302 на GET / с Host quizcrowd.online.
+  Для первого запуска nginx требуется здоровый web.
+- После тестов push в `release` запускает `.github/workflows/ci.yml`.
+  На сервере выполняются git pull, сборка web без кэша, compose up,
+  проверка nginx и reload. Адрес upstream — `web:8000`. Конфигурация
+  подключена каталогом `./nginx` в `/etc/nginx/conf.d` только для чтения.
+- Сохранены `quiz_postgres_data`, `quiz_static_files`, `quiz_media_files`
+  и `quiz_question_media_files`. Nginx видит только три файловых тома
+  в `/static`, `/media` и `/private-question-media` только для чтения.
+  Маршрут `/_quiz_question_media/` внутренний. WebSocket идёт через `/ws/`.
+- HTTP перенаправляет на HTTPS, кроме ACME challenge из `/var/www/certbot`.
+  Сертификат подключён каталогами live и archive только для quizcrowd.online.
+  Включён HTTP/2. Ручное ограничение групп TLS прежнего прокси не перенесено.
+- Таймер Certbot активен. 15 декабря пользователь переключил хук
+  `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` на QuizProject.
+  В 16:26 МСК прямой запуск от SSH-пользователя прошёл успешно. Nginx
+  принял SIGHUP, меню ответило 200 по HTTP/2. Продление не запускали.
+
+```sh
+cd ~/quiz_project
+docker compose ps
+docker compose exec -T nginx nginx -t
+docker compose exec -T nginx nginx -s reload
+```
+
+При внешней проверке 15 декабря HTTP вернул 301, HTTPS согласовал TLS 1.3
+и h2. На одном соединении главная вернула 302, меню и base.js — 200,
+прямой запрос к тестовому внутреннему пути — 404. Анонимный запрос
+Upgrade к Quickplay для комнаты 0 получил 403 от upstream.
+После проверки хука браузеры iPhone и Windows получили 101 для WebSocket
+по HTTP/1.1. За 16:26:53–16:30:03 МСК браузер телефона выполнил 13 запросов
+HTTP/2 через два соединения, Windows — 36 через одно. Пользователь
+подтвердил работу обоих клиентов. [Наблюдение продолжается](plans/iphone_connection_bug.md).
+
+В формате `quiz_diagnostics` поля `connection` и `requests` показывают
+номер соединения и счётчик запросов. Поле `reused` относится к TLS-сессии.
+`request_time` для WebSocket включает время жизни соединения. По access log
+нельзя судить о незавершённых TLS-рукопожатиях. В формате нет URL,
+но сообщения error log могут содержать путь и параметры запроса.
+
+---
+
+> **Архив до 15 декабря 2026 года.** Все разделы ниже описывают прежнюю
+> инфраструктуру. Команды для общего nginx, сети prepmate_default и старого
+> деплоя больше не применяются к действующему dev.
+
 ## Приватные вложения вопросов — 2026-12-01
 
 На dev развёрнуты QuizApp с медиа (`8d512d1`) и конфигурация PrepMate (`72565d0`).
