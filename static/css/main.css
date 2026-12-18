@@ -499,15 +499,13 @@ footer a {
     }
 
     .header-left {
-        min-width: 0;
-        gap: var(--space-1);
+        flex: none;
+        gap: 0;
     }
 
     .header-left .logo {
-        font-size: clamp(var(--font-md), 5vw, var(--font-xl));
-        overflow: hidden;
+        font-size: clamp(var(--font-sm), 4.5vw, var(--font-xl));
         white-space: nowrap;
-        text-overflow: ellipsis;
     }
 
     .site-header .nav-toggle {
@@ -522,6 +520,23 @@ footer a {
 }
 
 @media (max-width: 479px) {
+    .site-header .header-main {
+        gap: var(--space-1);
+    }
+
+    /* После размещения рейтинга и кнопок остаток строки занимает левая группа. */
+    @supports (font-size: 1cqi) {
+        .header-left:has(.nav-toggle) {
+            flex: 1 1 0;
+            container-type: inline-size;
+        }
+
+        .nav-toggle + .logo {
+            /* На полное название с запасом под системный шрифт отводим 6.25em. */
+            font-size: clamp(0.75rem, (100cqi - var(--tap-size)) / 6.25, var(--font-lg));
+        }
+    }
+
     .header-auth-right-section {
         flex: none;
     }
@@ -531,6 +546,21 @@ footer a {
         top: 0;
         right: 0;
         line-height: 1.2;
+    }
+}
+
+@media (max-width: 374px) {
+    .site-header .header-main {
+        padding-inline: var(--space-1);
+    }
+
+    .header-auth-right-section {
+        gap: var(--space-1);
+    }
+
+    .header-rating {
+        font-size: var(--font-sm);
+        gap: 0;
     }
 }
 
