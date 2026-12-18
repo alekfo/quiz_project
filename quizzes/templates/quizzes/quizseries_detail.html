@@ -44,14 +44,7 @@
         </summary>
         <section class="round-body" aria-labelledby="quiz-analytics-title">
             <form method="get" action="#quiz-analytics">
-                <button class="rankings-period-toggle" type="submit" name="period"
-                        value="{% if author_stats_period == 'all' %}month{% else %}all{% endif %}"
-                        role="switch" aria-label="За всё время"
-                        aria-checked="{% if author_stats_period == 'all' %}true{% else %}false{% endif %}">
-                    <span class="rankings-period-month" aria-hidden="true">За месяц</span>
-                    <span class="rankings-period-track" aria-hidden="true"></span>
-                    <span class="rankings-period-all" aria-hidden="true">За всё время</span>
-                </button>
+                {% include "_period_toggle.html" with period=author_stats_period only %}
             </form>
             {% with stats=author_quiz_stats %}
                 <dl class="profile-fields">

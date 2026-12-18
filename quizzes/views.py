@@ -77,9 +77,9 @@ class QuizDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context.setdefault("nums_of_rounds", len(self.object.rounds.all()))
         # Рейтинг: аналитика доступна владельцу через текущий queryset.
-        period = self.request.GET.get("period", "month")
+        period = self.request.GET.get("period", "all")
         if period not in {"month", "all"}:
-            period = "month"
+            period = "all"
         context["author_stats_period"] = period
         context["author_quiz_stats"] = get_author_quiz_stats(
             self.object, period=period, now=timezone.now(),
