@@ -396,7 +396,7 @@ input[type="file"]::file-selector-button:hover {
         z-index: 50;
         width: min(80vw, var(--toast-width));
         overflow-y: auto;
-        background: var(--site-chrome-bg, var(--color-bg));
+        background: var(--color-bg);
         border-right: 1px solid var(--color-border);
         box-shadow: var(--shadow-md);
     }
@@ -490,6 +490,48 @@ footer {
 
 footer a {
     color: var(--color-text-muted);
+}
+
+@media (max-width: 639px) {
+    .site-header .header-main {
+        padding-inline: var(--space-2);
+        gap: var(--space-2);
+    }
+
+    .header-left {
+        min-width: 0;
+        gap: var(--space-1);
+    }
+
+    .header-left .logo {
+        font-size: clamp(var(--font-md), 5vw, var(--font-xl));
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .site-header .nav-toggle {
+        flex: 0 0 var(--tap-size);
+        padding-inline: 0;
+    }
+
+    .header-auth-right-section > form .btn {
+        padding-inline: var(--space-2);
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 479px) {
+    .header-auth-right-section {
+        flex: none;
+    }
+
+    .header-notifications .notification-count {
+        position: absolute;
+        top: 0;
+        right: 0;
+        line-height: 1.2;
+    }
 }
 
 @media (min-width: 480px) {
