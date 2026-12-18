@@ -1,6 +1,13 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block head_scripts %}
+    {{ block.super }}
+    {% if mode == "solo" and current_session.series_run_id %}
+        {% include "quizzes/_quiz_transition.html" %}
+    {% endif %}
+{% endblock %}
+
 {% block title %}
     Вопрос {{ question_number }} из {{ question_count }} — QuizCrowd
 {% endblock %}
@@ -11,6 +18,7 @@
         data-* - входные данные для static/js/play.js: id вопроса (сверка с WS), таймер, адрес WS (только мультиплеер).
     {% endcomment %}
     <article id="play-main" class="card play-card"
+             {% if mode == "solo" and current_session.series_run_id %}data-solo-preview="{% url 'quizzes:quizzes_preview' pk=current_session.series_run.series_id %}"{% endif %}
              data-question-id="{{ current_question.pk }}"
              {% if mode == "multiplayer" %}data-session-socket="/ws/gameplay/session/{{ current_session.pk }}/"{% endif %}
              {% if role == "player" and not already_answered and remaining_seconds is not None %}data-remaining="{{ remaining_seconds }}" data-time-limit="{{ current_session.quiz.time_limit_seconds }}"{% endif %}>

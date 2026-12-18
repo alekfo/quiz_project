@@ -51,14 +51,17 @@
     function prepare(transition, otherUrl, entering) {
         if (!transition) return;
         const preview = document.querySelector('.quiz-preview.quiz-overview');
-        const target = preview || visibleCard(otherUrl);
-        if (!otherUrl || !target || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const solo = document.querySelector('[data-solo-preview]');
+        const path = otherUrl && new URL(otherUrl).pathname;
+        const target = solo ? (solo.dataset.soloPreview === path && solo) : preview || visibleCard(otherUrl);
+        if (!otherUrl || !target || document.documentElement.hasAttribute('data-solo-launch') ||
+            path === location.pathname || matchMedia('(prefers-reduced-motion: reduce)').matches) {
             transition.skipTransition();
             return;
         }
 
         const root = document.documentElement;
-        const returning = entering && !preview;
+        const returning = entering && !solo && (!preview || /\/(solo_room|play)\/$/.test(path));
         target.classList.add('quiz-flip-target');
         if (returning) root.classList.add('quiz-flip-back');
 

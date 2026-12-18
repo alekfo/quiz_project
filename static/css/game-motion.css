@@ -1,0 +1,75 @@
+.game-motion {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: white;
+}
+.game-motion > span { grid-area: 1 / 1; }
+.game-motion.solo-wait {
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+}
+html[data-solo-launch] { overflow: hidden; }
+.game-motion .tunnel {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, #9464fb, #401789 28%, #120d38 65%, #07091c);
+}
+.game-motion .stars { position: absolute; width: 2px; height: 2px; border-radius: 50%; }
+.game-motion .title {
+    position: relative;
+    width: min(90vw, 1100px);
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    font: 800 clamp(28px, min(8vw, 12vh), 104px)/1.08 var(--font-family);
+    text-shadow: 0 2px 12px #231050, 0 0 38px #cfbaff;
+}
+.game-motion .digit {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    width: clamp(112px, 24vw, 174px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 3px solid #ede9fe;
+    box-shadow: 0 0 0 10px #ffffff18, 0 0 56px #ad94ff;
+    font: 800 clamp(56px, 14vw, 100px)/1 var(--font-family);
+}
+.game-motion .door {
+    position: absolute;
+    inset: 0 50% 0 0;
+    background: repeating-linear-gradient(120deg, transparent 0 28px, #ffffff0b 28px 30px),
+                linear-gradient(110deg, #261559, #7741e2);
+    border-right: 2px solid #d5ccff;
+}
+.game-motion .right { inset: 0 0 0 50%; rotate: 180deg; }
+.game-motion .count-background {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, #7741e2, #261559);
+}
+.game-motion .badge {
+    position: relative;
+    padding: 12px 26px;
+    background: #211342;
+    border: 2px solid #d5ccff;
+    border-radius: var(--radius-full);
+    font-size: clamp(28px, min(8vw, 12vh), 64px);
+    white-space: nowrap;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+.game-motion .ray {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    height: 2px;
+    width: 14%;
+    transform-origin: left center;
+    background: linear-gradient(90deg, transparent, #e0f9ff);
+}
