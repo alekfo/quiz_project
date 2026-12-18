@@ -1,5 +1,10 @@
 {% extends 'base.html' %}
 
+{% block head_scripts %}
+    {{ block.super }}
+    {% include "quizzes/_quiz_transition.html" %}
+{% endblock %}
+
 {% block title %}
     QuizCrowd
 {% endblock %}

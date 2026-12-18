@@ -1,6 +1,11 @@
 {% extends 'compact_page.html' %}
 {% load static %}
 
+{% block head_scripts %}
+    {{ block.super }}
+    {% include "quizzes/_quiz_transition.html" %}
+{% endblock %}
+
 {% block title %}
     {{ target_user.username }} — QuizCrowd
 {% endblock %}
