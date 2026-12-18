@@ -14,11 +14,11 @@ from .selectors import USER_BOARDS, get_leaderboard, get_notifications
 def rankings(request):
     """Показывает выбранную таблицу рейтинга и личные места посетителя."""
     board = request.GET.get("board", "players")
-    period = request.GET.get("period", "month")
+    period = request.GET.get("period", "all")
     if board != "quizzes" and board not in USER_BOARDS:
         board = "players"
     if period not in {"month", "all"}:
-        period = "month"
+        period = "all"
     context = get_leaderboard(board=board, period=period, viewer=request.user, now=timezone.now())
     return render(request, "quiz_statistics/rankings.html", context)
 
