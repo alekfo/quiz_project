@@ -10,7 +10,10 @@
 {% endblock %}
 
 {% block body %}
-    <a class="back-link" href="{% url 'quizzes:quizzes_list' %}">← Коллекция квизов</a>
+    <a class="back-link" href="{% url 'quizzes:quizzes_list' %}"
+       data-menu-url="{% url 'quizzes:menu' %}"
+       data-profile-url="{% url 'users:user_detail' pk=series.user_id %}"
+       data-profile-name="{{ series.user.username }}">← Коллекция квизов</a>
 
     <article class="card quiz-preview quiz-overview">
         <p class="quiz-card-tags">

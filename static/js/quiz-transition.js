@@ -2,6 +2,40 @@
 (() => {
     'use strict';
 
+    document.addEventListener('DOMContentLoaded', () => {
+        const link = document.querySelector('.back-link[data-menu-url]');
+        if (!link) return;
+
+        const nav = window.navigation;
+        const previousEntry = () => nav.entries()[nav.currentEntry.index - 1];
+        const source = nav ? previousEntry()?.url : document.referrer;
+        if (!source) return;
+        const url = new URL(source);
+        if (url.origin !== location.origin) return;
+
+        if (url.pathname === link.dataset.menuUrl) {
+            link.textContent = '← Главное меню';
+        } else if (url.pathname === link.dataset.profileUrl) {
+            link.textContent = '← Профиль пользователя ' + link.dataset.profileName;
+        } else if (url.pathname !== link.pathname) {
+            return;
+        }
+        link.href = url.href;
+        // Без истории Navigation API используем проверенную ссылку, а не history.back().
+        if (!nav) return;
+
+        link.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey ||
+                event.metaKey || event.shiftKey || event.altKey) return;
+
+            // Проверяем историю при клике, в том числе после восстановления превью из bfcache.
+            if (previousEntry()?.url !== link.href) return;
+
+            event.preventDefault();
+            history.back();
+        });
+    });
+
     function visibleCard(url) {
         const top = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
         for (const link of document.querySelectorAll('a.quiz-card-link')) {
