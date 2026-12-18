@@ -9,9 +9,25 @@
     color: white;
 }
 .game-motion > span { grid-area: 1 / 1; }
-.game-motion.solo-wait {
-    background: var(--color-bg);
-    color: var(--color-text-muted);
+.game-motion-pending { pointer-events: auto; }
+.game-motion .motion-wait {
+    position: relative;
+    color: white;
+    font-weight: 600;
+    animation: motion-wait-in 240ms 350ms both;
+}
+@keyframes motion-wait-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .series-room.solo-room-enter {
+        animation: solo-room-enter 240ms ease-out both;
+    }
+}
+@keyframes solo-room-enter {
+    from { opacity: .7; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
 }
 html[data-solo-launch] { overflow: hidden; }
 .game-motion .tunnel {
