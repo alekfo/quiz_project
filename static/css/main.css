@@ -1716,7 +1716,7 @@ a.tab {
 }
 
 .quiz-background-image {
-    object-fit: contain;
+    object-fit: fill;
 }
 
 .quiz-card-tags {
