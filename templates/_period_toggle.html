@@ -1,0 +1,8 @@
+<button class="rankings-period-toggle" type="submit" name="period"
+        value="{% if period == 'all' %}month{% else %}all{% endif %}"
+        role="switch" aria-label="За всё время"
+        aria-checked="{% if period == 'all' %}true{% else %}false{% endif %}">
+    <span class="rankings-period-month" aria-hidden="true">За месяц</span>
+    <span class="rankings-period-track" aria-hidden="true"></span>
+    <span class="rankings-period-all" aria-hidden="true">За всё время</span>
+</button>

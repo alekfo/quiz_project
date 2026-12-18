@@ -93,7 +93,7 @@
                             <form method="post" id="start-form" class="lobby-start"
                                   action="{% url 'multiplayer:room_start' code=object.token %}"{% if not start_available %} hidden{% endif %}>
                                 {% csrf_token %}
-                                <button class="btn btn-primary btn-lg" id="start-button" type="submit"{% if not can_start_round %} disabled{% endif %}>
+                                <button class="btn btn-primary btn-lg btn-pulse" id="start-button" type="submit"{% if not can_start_round %} disabled{% endif %}>
                                     {% if is_first_round %}Начать игру{% else %}Следующий раунд{% endif %}
                                 </button>
                                 <p id="start-note" class="lobby-note"{% if can_start_round %} hidden{% endif %}>
@@ -103,10 +103,14 @@
                         {% endif %}
 
                         {% if is_player %}
+                            <p id="multiplayer-rating-notice" class="lobby-note"{% if not start_available %} hidden{% endif %}>
+                                Если рейтинговая попытка ещё доступна, участие в раунде её использует.
+                                Повторное прохождение не влияет на рейтинг.
+                            </p>
                             <form method="post" id="confirm-ready-form" class="lobby-start"
                                   action="{% url 'multiplayer:room_confirm_ready' code=object.token %}"{% if not object.current_series or my_room_player.is_ready %} hidden{% endif %}>
                                 {% csrf_token %}
-                                <button class="btn btn-primary btn-lg" type="submit">Я готов</button>
+                                <button class="btn btn-primary btn-lg btn-pulse" type="submit">Я готов</button>
                             </form>
                             <p id="ready-confirmed-msg" class="lobby-ready"{% if not my_room_player.is_ready or object.current_game_session_id %} hidden{% endif %}>
                                 <span class="tag tag-success">Вы готовы</span>

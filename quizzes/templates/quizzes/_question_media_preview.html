@@ -1,0 +1,10 @@
+{% url 'quizzes:author_question_media' pk=question_id as media_url %}
+<div class="question-media-preview">
+    {% if media_kind == "image" %}
+        <img src="{{ media_url }}" alt="Фото к вопросу" loading="lazy">
+    {% elif media_kind == "audio" %}
+        <audio src="{{ media_url }}" controls preload="none" aria-label="Аудио к вопросу"></audio>
+    {% elif media_kind == "video" %}
+        <video src="{{ media_url }}" controls playsinline preload="metadata" aria-label="Видео к вопросу"></video>
+    {% endif %}
+</div>
