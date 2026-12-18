@@ -3,15 +3,15 @@
     'use strict';
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-    function galaxy(part, animate, titleText) {
+    function galaxy(part, animate, titleText, hold) {
         const sky = part('tunnel');
-        animate(sky, {opacity: [0, 1, 1, 0], offset: [0, .14, .84, 1]}, 2500);
+        animate(sky, {opacity: [0, 1, 1, hold ? 1 : 0], offset: [0, .14, .84, 1]}, 2500);
         const stars = part('stars');
         stars.style.boxShadow = Array.from({length: 240}, (_, i) =>
             (Math.random()*110-55) + 'vw ' + (Math.random()*110-55) + 'vh ' +
             (i%3) + 'px ' + (i%2 ? '#fefcff' : '#9acaef')).join(',');
         animate(stars, {transform: ['scale(.6)', 'scale(1)', 'scale(1.12)', 'scale(2)'],
-            opacity: [0, 1, 1, 0], offset: [0, .25, .82, 1]}, 2500);
+            opacity: [0, 1, 1, hold ? 1 : 0], offset: [0, .25, .82, 1]}, 2500);
         const distance = Math.hypot(innerWidth, innerHeight)/2;
         for (let i = 0; i < 54; i++) {
             const direction = 'rotate(' + i*137.5 + 'deg) ';
@@ -26,12 +26,16 @@
             offset: [0, .2, .8, 1]}, 1650, 700);
     }
 
-    function countdown(part, animate, roundNumber) {
+    function countdown(part, animate, roundNumber, hold) {
         const closeMs = 600;
         const titleMs = 1800;
         const countAt = closeMs + titleMs;
         const openAt = countAt + 3*980;
         const total = openAt + 250;
+        if (hold) {
+            // За раскрывающимися створками ещё нет нового вопроса.
+            animate(part('tunnel'), {opacity: [0, 1]}, 100, closeMs);
+        }
         for (const name of ['door', 'door right']) {
             animate(part(name), {transform: ['translateX(-101%)', 'translateX(0)', 'translateX(0)', 'translateX(-101%)'],
                 offset: [0, closeMs/total, openAt/total, 1],
@@ -60,12 +64,16 @@
         animate(to, {transform: [turn(-angle), turn(0)]}, 540);
     }
 
-    async function play(kind, {from, to, stage, title, round, reverse, slow, signal} = {}) {
+    async function play(kind, {from, to, stage, title, round, reverse, slow, signal,
+        mount = document.body, hold = false} = {}) {
         if (reduced.matches || !Element.prototype.animate || signal?.aborted) return;
+        // Удерживать фон можно только при наличии сигнала для его снятия.
+        hold = Boolean(hold && signal && kind !== 'flip');
         const layer = document.createElement('div');
-        layer.className = 'game-motion';
+        layer.className = hold ? 'game-motion game-motion-pending' : 'game-motion';
         layer.setAttribute('aria-hidden', 'true');
         const items = [];
+        let held = false;
         const factor = kind === 'warp' || slow ? 3 : 1;
         function animate(node, frames, duration, delay = 0, easing = 'ease-in-out') {
             items.push(node.animate(frames, {
@@ -95,21 +103,35 @@
             if (kind === 'flip') {
                 flip(animate, from, to, reverse);
             } else {
-                document.body.append(layer);
+                mount.append(layer);
                 if (kind === 'warp') {
-                    galaxy(part, animate, title);
+                    galaxy(part, animate, title, hold);
                     if (from && from !== to) animate(from, {transform: ['scale(1)', 'scale(.62)'], opacity: [1, 0]}, 420);
                     if (to) animate(to, {opacity: [0, 1], transform: ['scale(.84)', 'scale(1)']}, 410, 2090);
                 } else if (kind === 'count') {
-                    countdown(part, animate, round);
+                    countdown(part, animate, round, hold);
                     if (from) animate(from, {opacity: [1, 0]}, 100, 830);
                 }
             }
             await Promise.allSettled(items.map(item => item.finished));
+            if (hold && !signal.aborted) {
+                const stars = layer.querySelector('.stars');
+                if (stars && !reduced.matches) {
+                    items.push(stars.animate({transform: ['scale(2)', 'scale(2.35)']},
+                        {duration: 5000, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out'}));
+                }
+                layer.removeAttribute('aria-hidden');
+                layer.setAttribute('role', 'status');
+                layer.querySelectorAll('.digit, .badge, .title').forEach(node => node.remove());
+                part('motion-wait', kind === 'count' ? 'Открываем раунд…' : 'Открываем квиз…');
+                held = true;
+            }
         } finally {
-            signal?.removeEventListener('abort', clear);
             reduced.removeEventListener('change', finish);
-            clear();
+            if (!held) {
+                signal?.removeEventListener('abort', clear);
+                clear();
+            }
         }
     }
 

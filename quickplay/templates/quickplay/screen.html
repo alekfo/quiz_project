@@ -14,6 +14,8 @@
 {% block body %}
     <link rel="stylesheet" href="{% static 'css/quickplay.css' %}">
     {% if screen == 'host' %}
+        <link rel="stylesheet" href="{% static 'css/game-motion.css' %}">
+        <script defer src="{% static 'js/game-motion.js' %}"></script>
         <script defer src="{% static 'js/quickplay-qr.js' %}"></script>
     {% endif %}
     {% if screen != 'invitation' or initial_state.can_rejoin %}

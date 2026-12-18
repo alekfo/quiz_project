@@ -35,6 +35,7 @@
     let state = null;
     let revision = 0;
     let busy = false;
+    let launch = null;
     let refreshing = false;
     let revoked = false;
     let socket;
@@ -125,6 +126,7 @@
     }
 
     function revoke() {
+        cancelLaunch();
         revoked = true;
         clearTimeout(socketRetry);
         showError('Доступ к комнате закончился.');
@@ -152,6 +154,59 @@
             else disconnected();
         } finally {
             refreshing = false;
+        }
+    }
+
+    function cancelLaunch() {
+        if (!launch) return;
+        launch.controller.abort();
+        clearTimeout(launch.timeout);
+        root.inert = false;
+        launch = null;
+    }
+
+    function canLaunch(snapshot) {
+        const players = snapshot.players.filter(player => player.status === 'active');
+        return players.length > 0 && (snapshot.phase === 'lobby' ||
+            (snapshot.phase === 'round_ready' && players.every(player => player.is_ready)));
+    }
+
+    async function startWithMotion() {
+        if (busy || revoked || launch || !canLaunch(state)) return;
+        const begin = state.phase === 'lobby';
+        // Запрос полноэкранного режима должен остаться внутри нажатия пользователя.
+        if (begin) present();
+        const current = {
+            phase: state.phase, round: state.round_index, controller: new AbortController()
+        };
+        launch = current;
+        root.inert = true;
+        try {
+            await window.QuizMotion?.play(begin ? 'warp' : 'count', {
+                mount: root, hold: true, signal: current.controller.signal,
+                title: state.title || title.textContent, round: current.round + 1
+            });
+        } catch (error) {
+            console.warn('Не удалось показать заставку', error);
+        }
+        if (launch !== current) return;
+        if (document.hidden || !canLaunch(state)) {
+            cancelLaunch();
+            return;
+        }
+        // Таймер чтения и загрузка медиа начинаются на сервере только после отсчёта.
+        current.timeout = setTimeout(() => {
+            if (launch === current) {
+                cancelLaunch();
+                disconnected();
+                refresh();
+            }
+        }, 15000);
+        try {
+            if (begin) await act('begin/');
+            else await act('round/start/', {round_index: current.round});
+        } finally {
+            if (launch === current) cancelLaunch();
         }
     }
 
@@ -518,18 +573,13 @@
         if (state.question) prompt.replaceChildren(element('h2', state.question.text));
         if (phase === 'question_reading') return;
         if (phase === 'lobby') {
-            const hasPlayers = state.players.some(player => player.status === 'active');
             paintHostRoom();
-            addActions(controls, button('Начать квиз', () => {
-                present();
-                act('begin/');
-            }, 'btn-primary btn-lg btn-pulse', !hasPlayers));
+            addActions(controls, button('Начать квиз', startWithMotion, 'btn-primary btn-lg btn-pulse', !canLaunch(state)));
         } else if (phase === 'round_ready') {
             paintHostRoom();
             paintTransfers();
-            const players = state.players.filter(player => player.status === 'active');
-            addActions(controls, button('Начать раунд', () => act('round/start/', {round_index: state.round_index}),
-                'btn-primary btn-lg btn-pulse', !players.length || players.some(player => !player.is_ready)));
+            addActions(controls, button('Начать раунд', startWithMotion,
+                'btn-primary btn-lg btn-pulse', !canLaunch(state)));
         } else if (state.question) {
             const question = state.question;
             const path = `question/${question.id}/`;
@@ -775,6 +825,9 @@
 
     function applyState(payload) {
         if (revoked) return;
+        if (launch && (launch.phase !== payload.phase || launch.round !== payload.round_index || !canLaunch(payload))) {
+            cancelLaunch();
+        }
         revision++;
         if (state && JSON.stringify(state) === JSON.stringify(payload)) {
             status.textContent = phases[state.phase] || 'Быстрая игра';
@@ -830,7 +883,9 @@
     setInterval(() => {
         if (!revoked && socket?.readyState === WebSocket.OPEN) socket.send('refresh');
     }, 15000);
+    window.addEventListener('pagehide', cancelLaunch);
     document.addEventListener('visibilitychange', () => {
+        if (document.hidden) cancelLaunch();
         if (!document.hidden) refresh();
     });
     document.addEventListener('fullscreenchange', () => {

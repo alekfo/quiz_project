@@ -6,6 +6,15 @@
     let pending = null;
     let watchdog;
 
+    // При «Продолжить» браузер уже анимирует переход между документами.
+    const room = document.querySelector('.series-room[data-solo-preview]');
+    if (room) {
+        const reveal = event => {
+            if (!event.viewTransition) room.classList.add('solo-room-enter');
+        };
+        window.addEventListener('onpagereveal' in window ? 'pagereveal' : 'pageshow', reveal, {once: true});
+    }
+
     function reset() {
         if (!pending) return;
         pending.abort();
@@ -13,7 +22,6 @@
         clearTimeout(watchdog);
         container.inert = false;
         root.removeAttribute('data-solo-launch');
-        document.getElementById('solo-wait')?.remove();
     }
 
     window.addEventListener('pagehide', reset);
@@ -40,7 +48,7 @@
         const from = form.closest('article');
         try {
             await window.QuizMotion.play(kind, {
-                from, signal, round: event.submitter.dataset.round,
+                from, signal, hold: true, round: event.submitter.dataset.round,
                 title: from.querySelector('.quiz-preview-title').textContent.trim()
             });
         } catch (error) {
@@ -48,12 +56,6 @@
             console.warn('Не удалось показать заставку', error);
         }
         if (signal.aborted) return;
-        const wait = document.createElement('div');
-        wait.id = 'solo-wait';
-        wait.className = 'game-motion solo-wait';
-        wait.setAttribute('role', 'status');
-        wait.textContent = kind === 'count' ? 'Открываем раунд…' : 'Открываем квиз…';
-        document.body.append(wait);
         // Не запускать новый таймер в свёрнутой вкладке.
         while (document.hidden && !signal.aborted) {
             await new Promise(resolve => {
