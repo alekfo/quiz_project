@@ -52,8 +52,12 @@
         if (!transition) return;
         const preview = document.querySelector('.quiz-preview.quiz-overview');
         const solo = document.querySelector('[data-solo-preview]');
+        const host = document.querySelector('#quickplay[data-screen="host"]');
         const path = otherUrl && new URL(otherUrl).pathname;
-        const target = solo ? (solo.dataset.soloPreview === path && solo) : preview || visibleCard(otherUrl);
+        let target = preview;
+        if (host) target = /^\/quizzes\/\d+\/preview$/.test(path) && host;
+        else if (solo) target = solo.dataset.soloPreview === path && solo;
+        else if (!preview) target = visibleCard(otherUrl);
         if (!otherUrl || !target || document.documentElement.hasAttribute('data-solo-launch') ||
             path === location.pathname || matchMedia('(prefers-reduced-motion: reduce)').matches) {
             transition.skipTransition();
@@ -61,7 +65,8 @@
         }
 
         const root = document.documentElement;
-        const returning = entering && !solo && (!preview || /\/(solo_room|play)\/$/.test(path));
+        const fromGame = /\/(solo_room|play)\/$/.test(path) || /^\/quickplay\/room\/\d+\/$/.test(path);
+        const returning = entering && !solo && !host && (!preview || fromGame);
         target.classList.add('quiz-flip-target');
         if (returning) root.classList.add('quiz-flip-back');
 
