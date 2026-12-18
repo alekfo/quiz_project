@@ -8,6 +8,9 @@
         <script defer src="{% static 'js/base.js' %}"></script>
     {% else %}
         {{ block.super }}
+        {% if screen == 'host' %}
+            {% include "quizzes/_quiz_transition.html" %}
+        {% endif %}
     {% endif %}
 {% endblock %}
 
