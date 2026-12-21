@@ -138,7 +138,7 @@ class LoginRequiredTests(BaseTestCase):
 
 
 class MenuShowcaseTests(BaseTestCase):
-    """Витрина на главной: чужие публичные серии, которые пользователь ещё не сохранил."""
+    """Гостевая витрина и популярные квизы каталога."""
 
     def setUp(self):
         super().setUp()
@@ -149,7 +149,14 @@ class MenuShowcaseTests(BaseTestCase):
     def showcase(self, user=None) -> list:
         if user is not None:
             self.client.force_login(user)
+            response = self.client.get(reverse("quizzes:quizzes_list"))
+            return list(response.context["discover_series"])
         return list(self.client.get(self.url).context["showcase_series"])
+
+    def test_authenticated_menu_has_no_showcase(self):
+        self.client.force_login(self.reader)
+        response = self.client.get(self.url)
+        self.assertNotIn("showcase_series", response.context)
 
     def test_shows_only_foreign_public_unsaved_series_with_rounds(self):
         shown = make_series(self.author, status="public", title="показывается")
@@ -205,9 +212,71 @@ class MenuShowcaseTests(BaseTestCase):
             with self.subTest(user=client_user):
                 if client_user:
                     self.client.force_login(client_user)
-                response = self.client.get(self.url)
+                url = reverse("quizzes:quizzes_list") if client_user else self.url
+                response = self.client.get(url)
                 self.assertContains(response, "Космос")
                 self.assertContains(response, reverse("quizzes:quizzes_preview", kwargs={"pk": series.pk}))
+
+
+class QuizCatalogTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.author = make_user("author")
+        self.reader = make_user("reader")
+        self.client.force_login(self.reader)
+        self.url = reverse("quizzes:quizzes_list")
+
+    def test_popular_is_default_and_excludes_own_and_saved(self):
+        shown = make_series(self.author, status="public")
+        make_series(self.reader, status="public")
+        saved = make_series(self.author, status="public")
+        SavedQuizSeries.objects.create(user=self.reader, series=saved)
+
+        context = self.client.get(self.url).context
+        self.assertEqual(context["catalog_mode"], "popular")
+        self.assertEqual(list(context["discover_series"]), [shown])
+        self.assertIsNone(context["discover_page"])
+
+    def test_all_includes_own_and_saved_public_series(self):
+        own = make_series(self.reader, status="public")
+        saved = make_series(self.author, status="public")
+        SavedQuizSeries.objects.create(user=self.reader, series=saved)
+        make_series(self.author, status="private")
+        make_series(self.reader, status="private")
+        make_series(self.author, status="public", rounds=0)
+
+        context = self.client.get(self.url, {"mode": "all"}).context
+        self.assertCountEqual(context["discover_series"], [own, saved])
+
+    def test_category_filters_both_modes(self):
+        first = make_category("История")
+        second = make_category("Спорт")
+        shown = make_series(self.author, status="public", category=first)
+        make_series(self.author, status="public", category=second)
+
+        for mode in ("popular", "all"):
+            with self.subTest(mode=mode):
+                context = self.client.get(self.url, {
+                    "mode": mode,
+                    "category": first.pk,
+                }).context
+                self.assertEqual(context["selected_category"], first.pk)
+                self.assertEqual(list(context["discover_series"]), [shown])
+
+    def test_all_is_paginated_and_popular_is_limited(self):
+        for i in range(13):
+            make_series(self.author, status="public", title=f"Квиз {i}")
+
+        popular = self.client.get(self.url).context
+        self.assertEqual(len(popular["discover_series"]), 12)
+
+        context = self.client.get(self.url, {
+            "mode": "all",
+            "page": 2,
+        }).context
+        self.assertEqual(context["discover_page"].number, 2)
+        self.assertEqual(context["discover_page"].paginator.num_pages, 2)
+        self.assertEqual(len(context["discover_series"]), 1)
 
 
 class SeriesInProgressTests(BaseTestCase):
@@ -251,15 +320,15 @@ class SeriesInProgressTests(BaseTestCase):
         found = QuizSeries.objects.with_in_progress(self.reader).filter(pk=self.series.pk)
         self.assertEqual(len(found), 1)
 
-    def test_menu_marks_started_series_and_works_for_anonymous(self):
+    def test_catalog_marks_started_series_and_menu_works_for_anonymous(self):
         self.make_run(self.reader)
         url = reverse("quizzes:menu")
         [shown] = self.client.get(url).context["showcase_series"]
         self.assertIs(shown.in_progress, False)
 
         self.client.force_login(self.reader)
-        response = self.client.get(url)
-        [shown] = response.context["showcase_series"]
+        response = self.client.get(reverse("quizzes:quizzes_list"))
+        [shown] = response.context["discover_series"]
         self.assertIs(shown.in_progress, True)
         self.assertContains(response, "Идёт игра")
 

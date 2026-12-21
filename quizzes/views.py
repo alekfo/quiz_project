@@ -9,12 +9,13 @@ from django.urls import reverse
 from django.db import transaction
 from django.contrib import messages
 from django.db.models import Count, Max
+from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_safe
 
-from .models import Quiz, AnswerOption, QuizSeries, Question
+from .models import Category, Quiz, AnswerOption, QuizSeries, Question
 from .forms import QuizForm, QuestionFormSet, QuizFormWithSeriesId, QuizSeriesUpdateForm
 from .limits import MAX_ROUNDS_PER_SERIES, ROUND_LIMIT_MESSAGE
 from .media_cleanup import schedule_media_cleanup
@@ -37,7 +38,7 @@ from quiz_statistics.models import RoundParticipation
 logger = logging.getLogger(__name__)
 
 def menu(request: HttpRequest):
-    """Показывает витрину квизов и ссылки на активные комнаты пользователя."""
+    """Главная страница с активными комнатами и витриной для гостей."""
     context = {}
     if request.user.is_authenticated:
         context["active_quick_room_id"] = active_host_room_id(request.user)
@@ -45,6 +46,9 @@ def menu(request: HttpRequest):
             room_players__user=request.user,
             status__in=["waiting", "in_progress"]
         ).prefetch_related("room_players__user")
+
+        return render(request, "quizzes/quizzes_menu.html", context=context)
+
     series = (QuizSeries.objects
                   .showcase_series(request.user)
                   .select_related("category", "user", "background")
@@ -157,7 +161,7 @@ class QuizPreviewView(LoginRequiredMixin, DetailView):
         )
 
 class QuizListView(LoginRequiredMixin, ListView):
-    """Список СВОИХ квизов-серий (QuizSeries), не отдельных раундов."""
+    """Личные, добавленные и доступные для поиска квизы."""
 
     def get_queryset(self):
         """По той же причине, что и в QuizPreviewView, - фильтр по владельцу
@@ -180,10 +184,59 @@ class QuizListView(LoginRequiredMixin, ListView):
                                    .annotate(like_count=Count("likes", distinct=True))
                                    .annotate(rounds_count=Count("rounds", distinct=True))
                                    )
-        # Рейтинг: одним набором покрываем собственные и сохранённые карточки.
+        categories = list(Category.objects.order_by("title", "pk"))
+        category_id = self.request.GET.get("category")
+        selected_category = next(
+            (category.pk for category in categories
+             if str(category.pk) == category_id),
+            None,
+        )
+        mode = "all" if self.request.GET.get("mode") == "all" else "popular"
+
+        if mode == "popular":
+            series = QuizSeries.objects.showcase_series(self.request.user)
+        else:
+            series = QuizSeries.objects.filter(status="public")
+
+        if selected_category is not None:
+            series = series.filter(category_id=selected_category)
+
+        series = (
+            series.select_related("category", "user", "background")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                rounds_count=Count("rounds", distinct=True),
+            )
+            .filter(rounds_count__gt=0)
+            .with_in_progress(self.request.user)
+        )
+
+        page = None
+        if mode == "popular":
+            discover_series = series.order_by(
+                "-like_count", "-created_at", "-pk"
+            )[:12]
+        else:
+            paginator = Paginator(series.order_by("-created_at", "-pk"), 12)
+            page = paginator.get_page(self.request.GET.get("page"))
+            discover_series = page.object_list
+
+        context.update({
+            "categories": categories,
+            "selected_category": selected_category,
+            "catalog_mode": mode,
+            "discover_series": discover_series,
+            "discover_page": page,
+        })
+
+        # Рейтинг для всех трёх вкладок.
         context["series_card_stats"] = get_series_card_stats([
             series.pk
-            for group in (context["object_list"], context["saved_series"])
+            for group in (
+                context["object_list"],
+                context["saved_series"],
+                discover_series,
+            )
             for series in group
         ])
         return context

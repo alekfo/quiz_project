@@ -7,6 +7,20 @@
         if (!link) return;
 
         const nav = window.navigation;
+        if (!nav) {
+            const params = new URLSearchParams(location.search);
+            const tab = params.get('from_tab');
+            if (['own', 'saved', 'discover'].includes(tab)) {
+                // Адрес коллекции задаёт Django. Из URL принимаем только состояние списка.
+                const catalog = new URL(link.href);
+                for (const key of ['mode', 'category', 'page']) {
+                    if (params.has(key)) catalog.searchParams.set(key, params.get(key));
+                }
+                catalog.hash = tab;
+                link.href = catalog.href;
+                return;
+            }
+        }
         const previousEntry = () => nav.entries()[nav.currentEntry.index - 1];
         const source = nav ? previousEntry()?.url : document.referrer;
         if (!source) return;
