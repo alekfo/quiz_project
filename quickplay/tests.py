@@ -1,10 +1,70 @@
+from unittest.mock import patch
+
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from quiz_project.testing import BaseTestCase, make_series, make_user
 
 from .models import QuickPlayer, QuickRoom
-from .services import open_room
+from .notifications import host_group_name, room_group_name
+from .services import begin_quiz, open_room, start_round, submit_answer
+from .snapshots import current_snapshot_question
+
+
+class AnswerNotificationTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        host = make_user('notification-host')
+        room = open_room(host=host, series_id=make_series(host).pk)
+        self.players = [
+            QuickPlayer.objects.create(
+                room=room,
+                nickname=name,
+                normalized_nickname=name.lower(),
+                is_ready=True,
+            )
+            for name in ('Анна', 'Иван')
+        ]
+        begin_quiz(host=host, room_id=room.pk)
+        self.room = start_round(host=host, room_id=room.pk, round_index=0)
+        self.room.answers_opened_at = timezone.now()
+        self.room.save(update_fields=['answers_opened_at'])
+        self.question = current_snapshot_question(self.room)
+
+    def answer(self, player):
+        return submit_answer(
+            invite_token=self.room.invite_token,
+            session_binding={
+                'player_id': player.pk,
+                'access_version': player.access_version,
+            },
+            question_id=self.question['id'],
+            option_id=self.question['options'][0]['id'],
+        )
+
+    @patch('quickplay.notifications._send_update')
+    def test_intermediate_answer_notifies_only_host_after_commit(self, send):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.answer(self.players[0])
+            send.assert_not_called()
+        send.assert_called_once_with(host_group_name(self.room.pk))
+
+    @patch('quickplay.notifications._send_update')
+    def test_last_answer_notifies_whole_room(self, send):
+        self.answer(self.players[0])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.answer(self.players[1])
+        send.assert_called_once_with(room_group_name(self.room.pk))
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.phase, QuickRoom.Phase.QUESTION_VERDICT)
+
+    @patch('quickplay.notifications._send_update')
+    def test_duplicate_answer_sends_no_notification(self, send):
+        self.answer(self.players[0])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.answer(self.players[0])
+        send.assert_not_called()
 
 
 class JoinIconTests(BaseTestCase):

@@ -7,7 +7,7 @@ from django.utils import timezone
 from quizzes.models import QuizSeries
 
 from .models import QuickAnswer, QuickPlayer, QuickRejoinRequest, QuickRoom
-from .notifications import notify_room
+from .notifications import notify_host, notify_room
 from .snapshots import build_snapshot, current_snapshot_question
 
 
@@ -486,7 +486,10 @@ def submit_answer(*, invite_token, session_binding, question_id, option_id):
         room.phase = QuickRoom.Phase.QUESTION_VERDICT
     room.expires_at = now + ROOM_LIFETIME
     room.save(update_fields=['phase', 'expires_at'])
-    notify_room(room.pk)
+    if room.phase == QuickRoom.Phase.QUESTION_VERDICT:
+        notify_room(room.pk)
+    else:
+        notify_host(room.pk)
     return answer, question['fact']
 
 

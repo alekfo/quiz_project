@@ -5,7 +5,7 @@ from channels.generic.websocket import WebsocketConsumer
 from django.core.serializers.json import DjangoJSONEncoder
 
 from .models import QuickPlayer, QuickRoom
-from .notifications import room_group_name
+from .notifications import host_group_name, room_group_name
 from .state import get_host_room, get_player_for_session, host_state, player_state
 
 
@@ -20,15 +20,15 @@ class QuickRoomConsumer(WebsocketConsumer):
             self.close()
             return
 
-        self.group_name = room_group_name(room_id)
-        async_to_sync(self.channel_layer.group_add)(self.group_name, self.channel_name)
+        self.groups = [room_group_name(room_id)]
+        if 'room_id' in self.scope['url_route']['kwargs']:
+            self.groups.append(host_group_name(room_id))
+
+        for group in self.groups:
+            async_to_sync(self.channel_layer.group_add)(group, self.channel_name)
+
         self.accept()
         self._send_current_state()
-
-    def disconnect(self, close_code):
-        """Удаляет закрывшееся соединение из группы комнаты."""
-        if hasattr(self, 'group_name'):
-            async_to_sync(self.channel_layer.group_discard)(self.group_name, self.channel_name)
 
     def receive(self, text_data=None, bytes_data=None):
         """Перечитывает состояние по запросу клиента, например на дедлайне."""
