@@ -19,3 +19,9 @@ db.sqlite3-*
 *.log
 media/
 private_media/
+
+# Private infrastructure documentation
+capacity_per_users.html
+dev_server.md
+plans/iphone_connection_bug.md
+plans/timeweb_https_2026-12-15.txt
