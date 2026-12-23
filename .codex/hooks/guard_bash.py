@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
 """
-PreToolUse-хук для Bash: любая shell-команда, которая не является заведомо
-"только чтение", требует подтверждения пользователя.
-
-Зачем: правки кода должны идти через Edit/Write (там пользователь видит diff).
-Shell-команда может менять файлы в обход диффа (python-скрипт, sed -i, > file,
-mv, git checkout ...), поэтому всё, что не входит в белый список ниже,
-показывается пользователю перед выполнением.
-
-Список - белый, а не чёрный: неизвестная команда = спросить. При любой ошибке
-разбора - тоже спросить.
+PreToolUse блокирует типичные способы записи через shell.
+Неизвестные команды остаются под обычным контролем клиента и песочницы.
+Эвристика не заменяет изоляцию и согласование изменений.
 """
 import json
 import re
 import sys
 
 REASON = (
-    "Shell-команда не из списка «только чтение» и может менять файлы. "
+    "Обнаружена возможная запись через shell или некорректный ввод хука. "
     "Код в этом проекте меняется только через Edit/Write, чтобы был виден diff."
 )
 
@@ -74,14 +67,24 @@ def is_read_only(command: str) -> bool:
 def main() -> None:
     try:
         command = json.load(sys.stdin)["tool_input"]["command"]
-        if is_read_only(command):
-            return  # без решения - обычный порядок разрешений
+        if not isinstance(command, str) or not command.strip():
+            raise ValueError("Missing command")
+        cleaned = HARMLESS_REDIRECTS.sub(" ", command)
+        if not re.search(
+            r"(?i)(?:(?<!=)>>?|(?:^|[\s;&|])(?:set-content|add-content|out-file|"
+            r"tee(?:-object)?|move-item|copy-item|remove-item|clear-content|rm|del|mv|cp|"
+            r"git\s+(?:restore|checkout|reset|clean|add|commit|push|switch|merge|rebase)|"
+            r"manage\.py\s+migrate|"
+            r"sed\s+-\w*i\w*)\b|\.write_(?:text|bytes)\s*\()",
+            cleaned,
+        ) and ("<" not in cleaned or is_read_only(command)):
+            return
     except Exception:
         pass
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
+            "permissionDecision": "deny",
             "permissionDecisionReason": REASON,
         }
     }, ensure_ascii=False))
