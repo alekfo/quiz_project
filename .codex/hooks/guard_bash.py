@@ -1,94 +1,98 @@
-#!/usr/bin/env python3
-"""
-PreToolUse блокирует типичные способы записи через shell.
-Неизвестные команды остаются под обычным контролем клиента и песочницы.
-Эвристика не заменяет изоляцию и согласование изменений.
-"""
-import json
+"""Поддерживаем ограниченный набор команд, без исполнения входной строки."""
 import re
 import sys
+from pathlib import Path
 
-REASON = (
-    "Обнаружена возможная запись через shell или некорректный ввод хука. "
-    "Код в этом проекте меняется только через Edit/Write, чтобы был виден diff."
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from policy import ROOT, run
 
-# Команды, которые сами по себе ничего не пишут на диск
-READ_ONLY = {
-    "ls", "cat", "head", "tail", "grep", "rg", "wc", "sort", "uniq", "cut", "tr",
-    "echo", "printf", "pwd", "which", "file", "stat", "diff", "tree", "true",
-    "date", "jq", "cd", "nl", "basename", "dirname", "realpath",
+GIT = {
+    "status": {"-s", "-b", "-sb", "--short", "--branch", "--porcelain"},
+    "diff": {"--cached", "--staged", "--stat", "--check", "--name-only", "--numstat"},
+    "log": {"--oneline", "--stat", "--decorate"},
+    "ls-files": set(), "check-ignore": set(), "show": {"--stat", "--oneline"},
 }
-GIT_READ_ONLY = {
-    "status", "diff", "log", "show", "blame", "ls-files", "rev-parse",
-    "check-ignore", "shortlog", "describe",
-}
-MANAGE_READ_ONLY = {"test", "check", "showmigrations", "sqlmigrate", "diffsettings"}
-
-# Перенаправления, которые ничего не пишут в файлы проекта
-HARMLESS_REDIRECTS = re.compile(r"\d?>&\d|&?\d?>\s*/dev/null")
+PYTHON = {"python", "python3", ".venv/Scripts/python.exe", ".venv/bin/python"}
 
 
-def is_read_only_segment(segment: str) -> bool:
-    words = segment.split()
-    if not words:
-        return True
-    name, args = words[0], words[1:]
-
-    if name in READ_ONLY:
-        return True
-    if name == "sed":
-        return not any(a == "-i" or a.startswith("-i") or a.startswith("--in-place") for a in args)
-    if name == "find":
-        return not any(a in ("-delete", "-exec", "-execdir", "-ok", "-fprint", "-fprintf", "-fls") for a in args)
-    if name == "git":
-        return bool(args) and args[0] in GIT_READ_ONLY
-    if name in ("python", "python3") and args and args[0] == "manage.py":
-        if len(args) < 2:
-            return False
-        if args[1] in MANAGE_READ_ONLY:
-            return True
-        # makemigrations только в режиме проверки: без этих флагов он создаёт файлы
-        return args[1] == "makemigrations" and "--check" in args and "--dry-run" in args
-    if name == "pip":
-        return bool(args) and args[0] in ("list", "show", "freeze")
-    return False
-
-
-def is_read_only(command: str) -> bool:
-    cleaned = HARMLESS_REDIRECTS.sub(" ", command)
-    # запись в файл, heredoc, подстановка команд - разбирать не пытаемся, сразу спрашиваем
-    if any(token in cleaned for token in (">", "<<", "$(", "`")):
+def safe_path(text, cwd):
+    parts = text.replace("\\", "/").split("/")
+    if (text.startswith("-") or not re.fullmatch(r"[\w./\\-]+", text)
+            or any(p in {"..", ""} or p.casefold().startswith(".env")
+                   or p.rstrip(".").casefold() in {".git", ".aws"} for p in parts)):
         return False
-    segments = re.split(r"&&|\|\||[;|\n&]", cleaned)
-    return all(is_read_only_segment(s.strip()) for s in segments)
+    target = cwd / text
+    return target.resolve() == target and target.is_relative_to(ROOT)
 
 
-def main() -> None:
-    try:
-        command = json.load(sys.stdin)["tool_input"]["command"]
-        if not isinstance(command, str) or not command.strip():
-            raise ValueError("Missing command")
-        cleaned = HARMLESS_REDIRECTS.sub(" ", command)
-        if not re.search(
-            r"(?i)(?:(?<!=)>>?|(?:^|[\s;&|])(?:set-content|add-content|out-file|"
-            r"tee(?:-object)?|move-item|copy-item|remove-item|clear-content|rm|del|mv|cp|"
-            r"git\s+(?:restore|checkout|reset|clean|add|commit|push|switch|merge|rebase)|"
-            r"manage\.py\s+migrate|"
-            r"sed\s+-\w*i\w*)\b|\.write_(?:text|bytes)\s*\()",
-            cleaned,
-        ) and ("<" not in cleaned or is_read_only(command)):
-            return
-    except Exception:
-        pass
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": REASON,
-        }
-    }, ensure_ascii=False))
+def git_read(args, cwd):
+    if args in (["--version"], ["rev-parse", "--show-toplevel"],
+                ["rev-parse", "HEAD"], ["rev-parse", "--short", "HEAD"],
+                ["branch", "--show-current"]):
+        return True
+    if not args or args[0] not in GIT:
+        return False
+    paths = False
+    for arg in args[1:]:
+        if not paths and arg == "--":
+            paths = True
+        elif not paths and (arg in GIT[args[0]] or
+                            (args[0] == "log" and re.fullmatch(r"-[0-9]+", arg))):
+            continue
+        elif not safe_path(arg, cwd):
+            return False
+    return True
+
+
+def operation(command, cwd):
+    if not isinstance(command, str) or not command.isprintable():
+        return None
+    command = command.strip()
+    # Исключение для вывода одного простого литерала без подстановок.
+    if re.fullmatch(r"Write-Output '[\w .,-]+'", command):
+        return "read"
+    if not re.fullmatch(r"[\w ./\\-]+", command):
+        return None
+    name, *args = command.split()
+    if name == "git" and git_read(args, cwd):
+        return "read"
+    if name in {"pwd", "Get-Location", "Get-Date"} and not args:
+        return "read"
+    if name in {"cat", "ls", "Get-Content", "Get-ChildItem", "Test-Path", "Get-Item",
+                "Get-FileHash", "rg", "head", "tail", "Select-String"}:
+        flags = {"-Name", "-File", "-Directory", "-LiteralPath", "-Path", "-Pattern",
+                 "-Encoding", "-TotalCount", "-Tail", "-Raw", "-n", "--files", "-l", "-i"}
+        if all(a in flags or safe_path(a, cwd) for a in args):
+            return "read"
+    if cwd != ROOT:
+        return None
+    executable = name.replace("\\", "/").removeprefix("./")
+    if executable in PYTHON:
+        if args in (["--version"], ["-m", "django", "--version"], ["-m", "pip", "check"]):
+            return "diagnostics"
+        if args in (["manage.py", "check"], ["manage.py", "makemigrations", "--check", "--dry-run"]):
+            return "check"
+        if args in (["manage.py", "test"], ["-I", ".codex/hooks/tests/test_guards.py"]):
+            return "test"
+    if name == "node" and args in ([".codex/hooks/tests/lessons.cjs"],
+                                    [".codex/hooks/tests/lessons.cjs", "--preview"],
+                                    [".codex/hooks/tests/lessons.cjs", "--simulate-failure"],
+                                    [".agents/skills/browser-check/scripts/smoke.cjs"],
+                                    [".agents/skills/browser-check/scripts/smoke.cjs", "--simulate-failure"]):
+        return "browser"
+    if name in {"node", "codex"} and args == ["--version"]:
+        return "diagnostics"
+    return None
+
+
+def check(event, role, rights):
+    cwd = Path(event.get("cwd", ROOT)).resolve()
+    if not cwd.is_relative_to(ROOT):
+        return "Рабочий каталог вне проекта."
+    action = operation(event["tool_input"]["command"], cwd)
+    if action not in rights["shell"]:
+        return "Команда вне разрешённого набора роли. Выполните одну поддерживаемую операцию."
 
 
 if __name__ == "__main__":
-    main()
+    run("Bash", check)

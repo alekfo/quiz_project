@@ -1,0 +1,29 @@
+# Профили получают только перечисленные возможности. Git-запись и деплой отсутствуют.
+[roles.coordinator]
+shell = ["read", "check", "test", "diagnostics"]
+files = ["learning", "plans", "docs"]
+delegate = ["backend", "qa", "senior-reviewer", "frontend", "ui-designer", "browser-qa"]
+
+[roles.backend]
+shell = ["read", "check"]
+files = ["python"]
+
+[roles.qa]
+shell = ["read", "check", "test"]
+files = ["tests"]
+
+[roles.senior-reviewer]
+shell = ["read"]
+files = []
+
+[roles.frontend]
+shell = ["read"]
+files = ["ui"]
+
+[roles.ui-designer]
+shell = ["read"]
+files = ["preview"]
+
+[roles.browser-qa]
+shell = ["read", "browser"]
+files = []
