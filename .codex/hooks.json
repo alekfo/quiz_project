@@ -1,5 +1,18 @@
 {
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$(git rev-parse --show-toplevel)/.codex/hooks/owner_decision.py\"",
+            "commandWindows": "python -I -X utf8 -c \"import subprocess,runpy; root=subprocess.check_output(['git','rev-parse','--show-toplevel'],text=True).strip(); runpy.run_path(root+'/.codex/hooks/owner_decision.py',run_name='__main__')\"",
+            "timeout": 10,
+            "statusMessage": "Проверка решения по Git"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

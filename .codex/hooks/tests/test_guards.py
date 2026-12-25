@@ -124,6 +124,34 @@ class GuardTests(unittest.TestCase):
                     self.check_hook("Bash", event("Bash", command, "browser-qa"), allowed=True)
                     self.check_hook("Bash", event("Bash", command, "qa"))
 
+    def test_e2e_commands_require_exact_role_arguments_and_root(self):
+        run_id = "0123456789abcdef" * 2
+        browser = "node quiz_project/browser_tests/quickplay.cjs "
+        for role, command in (
+            ("qa", ".venv/bin/python -m quiz_project.browser_tests.server"),
+            ("qa", ".venv/Scripts/python.exe -m quiz_project.browser_tests.server"),
+            ("browser-qa", browser + run_id),
+        ):
+            with self.subTest(command=command):
+                self.check_hook("Bash", event("Bash", command, role), allowed=True)
+                for other in (None, "qa" if role == "browser-qa" else "browser-qa"):
+                    self.check_hook("Bash", event("Bash", command, other))
+                data = event("Bash", command, role)
+                data["cwd"] = str(ROOT / "quiz_project")
+                self.check_hook("Bash", data)
+                self.check_hook("Bash", event("Bash", command + " --help", role))
+        for invalid in ("", run_id[:-1], run_id + "0", "z" * 32, "../run", run_id + "; pwd"):
+            self.check_hook("Bash", event("Bash", browser + invalid, "browser-qa"))
+
+    def test_only_qa_can_edit_named_e2e_scripts(self):
+        base = "quiz_project/browser_tests/"
+        data = patch(base + "browser.cjs", base + "quickplay.cjs")
+        self.check_hook("apply_patch", event("apply_patch", data, "qa"), allowed=True)
+        for role in (None, "browser-qa", "backend", "frontend"):
+            self.check_hook("apply_patch", event("apply_patch", data, role))
+        for filename in ("other.cjs", "sub/quickplay.cjs", "quickplay.js", "server.py"):
+            self.check_hook("apply_patch", event("apply_patch", patch(base + filename), "qa"))
+
     def test_preview_is_for_lessons_and_browser_qa_only(self):
         command = "node .codex/hooks/tests/lessons.cjs --preview"
         self.check_hook("Bash", event("Bash", command, "browser-qa"), allowed=True)

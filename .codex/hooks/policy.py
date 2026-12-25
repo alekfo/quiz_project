@@ -5,7 +5,11 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILES = {"backend", "qa", "senior-reviewer", "frontend", "ui-designer", "browser-qa"}
+PROFILES = {
+    "backend", "qa", "senior-reviewer", "frontend", "ui-designer", "browser-qa",
+    "git", "documentation", "backlog-manager", "architect", "database",
+    "performance", "security", "devops",
+}
 
 
 def identify(event):

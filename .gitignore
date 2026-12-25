@@ -229,3 +229,8 @@ __marimo__/
 /plans/timeweb_https_2026-12-15.txt
 /plans/hooks_plan.md
 /plans/hooks_spawn_patch.md
+/.codex-local/
+/infrastructure_reports/
+/playwright-report/
+/test-results/
+/blob-report/

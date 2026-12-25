@@ -1,8 +1,42 @@
-# Профили получают только перечисленные возможности. Git-запись и деплой отсутствуют.
+# Git и диагностика dev доступны только через фиксированные локальные команды.
 [roles.coordinator]
 shell = ["read", "check", "test", "diagnostics"]
-files = ["learning", "plans", "docs"]
-delegate = ["backend", "qa", "senior-reviewer", "frontend", "ui-designer", "browser-qa"]
+files = ["learning", "plans", "docs", "checkpoint"]
+delegate = ["backend", "qa", "senior-reviewer", "frontend", "ui-designer", "browser-qa",
+            "git", "documentation", "backlog-manager", "architect", "database",
+            "performance", "security", "devops"]
+
+[roles.git]
+shell = ["read", "github-version", "release"]
+files = ["release-request"]
+
+[roles.documentation]
+shell = ["read"]
+files = ["docs", "project-doc"]
+
+[roles.backlog-manager]
+shell = ["read"]
+files = ["backlog"]
+
+[roles.architect]
+shell = ["read"]
+files = []
+
+[roles.database]
+shell = ["read"]
+files = []
+
+[roles.performance]
+shell = ["read"]
+files = []
+
+[roles.security]
+shell = ["read"]
+files = []
+
+[roles.devops]
+shell = ["read", "docker-version", "dev-health"]
+files = ["health-report"]
 
 [roles.backend]
 shell = ["read", "check"]

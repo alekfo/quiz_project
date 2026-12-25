@@ -17,9 +17,10 @@ def category(name, cwd):
         return None
     path = Path(cwd) / name
     relative = path.relative_to(ROOT)
+    checkpoint = re.fullmatch(r"\.codex-local/tasks/[0-9]+/(checkpoint|release)\.json", relative.as_posix())
     current = ROOT
     for part in relative.parts:
-        if (part.startswith(".") or part.endswith((" ", ".")) or ":" in part or "~" in part
+        if ((part.startswith(".") and not checkpoint) or part.endswith((" ", ".")) or ":" in part or "~" in part
                 or not part.isprintable() or part != part.strip()):
             return None
         current /= part
@@ -28,11 +29,29 @@ def category(name, cwd):
     if path.resolve() != path or (path.exists() and (not path.is_file() or path.stat().st_nlink > 1)):
         return None
     first, *rest = relative.parts
+    if checkpoint:
+        return "checkpoint" if checkpoint[1] == "checkpoint" else "release-request"
+    if relative.as_posix() in {"FRONTEND.md", "PROJECT_HISTORY.md"}:
+        return "project-doc"
+    if first == "docs" and rest and rest[0].casefold() == "backlog" and rest[0] != "backlog":
+        return None
+    if relative.as_posix() == "TODO.md" or (
+        relative.parts[:2] == ("docs", "backlog") and relative.suffix == ".md"
+        and relative.name.casefold() != "agents.md"
+    ):
+        return "backlog"
+    if re.fullmatch(r"infrastructure_reports/(last_check\.json|health_[0-9]{4}-[0-9]{2}-[0-9]{2}\.html)", relative.as_posix()):
+        return "health-report"
     leaf = relative.name.casefold()
     ext = relative.suffix
     folders = {part.casefold() for part in rest[:-1]}
     if not rest or leaf == "agents.md" or "migrations" in folders:
         return None
+    if relative.as_posix() in {
+        "quiz_project/browser_tests/browser.cjs",
+        "quiz_project/browser_tests/quickplay.cjs",
+    }:
+        return "tests"
     if first in APPS and ext == ".py":
         if leaf in {"settings.py", "manage.py", "asgi.py", "wsgi.py"}:
             return None
