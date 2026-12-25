@@ -16,6 +16,25 @@
 
     {% include "_form_field.html" with field=question_form.text %}
 
+    {% if question_form.has_saved_media %}
+        {% include "quizzes/_question_media_preview.html" with question_id=question_form.instance.pk media_kind=question_form.saved_media_kind only %}
+        {% include "_form_field.html" with field=question_form.media field_label="Изменить вложение" %}
+        <p class="helptext">Новый файл заменит текущее вложение при сохранении.</p>
+        {% include "_form_field.html" with field=question_form.remove_media %}
+    {% else %}
+        {% include "_form_field.html" with field=question_form.media %}
+    {% endif %}
+    {% if question_form.media.data %}
+        <div class="formset-errors" role="alert">
+            Файл «{{ question_form.media.data.name }}» не сохранён. Выберите его повторно перед сохранением.
+        </div>
+    {% endif %}
+    <p class="helptext">
+        Один файл на вопрос. JPEG, PNG, WebP или HEIC/HEIF до 5 МБ, MP3 до 5 МБ.
+        MP4 или MOV (H.264 или HEVC, звук AAC) до 30 МБ.
+        Аудио и видео до 30 секунд.
+    </p>
+
     <fieldset class="option-rows">
         <legend>Варианты ответа — отметьте верный</legend>
         {% include "quizzes/_option_row.html" with option=question_form.option_1 radio=question_form.correct_index.0 %}

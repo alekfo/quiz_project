@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Переход в соло-комнату — QuizCrowd</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link id="dark" rel="stylesheet" href="../static/css/dark-theme.css" disabled>
+    <link rel="stylesheet" href="../static/css/quiz-transitions.css">
+    <link rel="stylesheet" href="../static/css/game-motion.css">
+    <link rel="stylesheet" href="../static/css/solo-preview.css">
+    <script src="../static/js/base.js"></script>
+    <script src="../static/js/game-motion.js" defer></script>
+    <script src="../static/js/solo-preview.js" defer></script>
+</head>
+<body>
+<main class="lab">
+    <header class="tools">
+        <span class="logo">Quiz<span>Crowd</span></span>
+        <label><input id="slow" type="checkbox"> Замедлить раунд и переворот ×3</label>
+        <label><input id="theme" type="checkbox"> Тёмная тема</label>
+    </header>
+    <div class="tools">
+        <a href="#quiz" class="back-link" id="back" hidden>← К квизу</a>
+        <span id="hint" role="status">Демо · 3 раунда по 2 вопроса</span>
+        <button class="btn btn-ghost" id="reset">Сначала</button>
+    </div>
+    <div class="solo-stage">
+        <article class="card quiz-preview quiz-overview" id="quiz">
+            <p class="quiz-card-tags"><span class="tag">Категория: География</span></p>
+            <h2 class="quiz-preview-title" tabindex="-1">Вокруг света</h2>
+            <details class="disclosure">
+                <summary class="btn">Описание</summary>
+                <p class="disclosure-body">Узнаете город по силуэту, страну по флагу и реку по её изгибам?</p>
+            </details>
+            <p class="quiz-preview-author">Автор: cat</p>
+            <div class="quiz-overview-grid">
+                <section class="quiz-preview-rounds">
+                    <h2>Раундов: 3</h2>
+                    <ol class="progress-list">
+                        <li class="progress-item"><span class="progress-text"><span class="progress-subject">Города и силуэты</span><span class="progress-meta">20 с на ответ</span></span></li>
+                        <li class="progress-item"><span class="progress-text"><span class="progress-subject">Флаги мира</span><span class="progress-meta">15 с на ответ</span></span></li>
+                        <li class="progress-item"><span class="progress-text"><span class="progress-subject">Реки и озёра</span><span class="progress-meta">30 с на ответ</span></span></li>
+                    </ol>
+                </section>
+                <aside class="quiz-play-guide">
+                    <h2>Как играть</h2>
+                    <ul class="start-rules">
+                        <li>Проходите раунды по порядку. Очки складываются в общий счёт.</li>
+                        <li>Между раундами можно прерваться. Прогресс сохранится.</li>
+                    </ul>
+                </aside>
+            </div>
+            <div class="quiz-actions">
+                <button class="btn btn-primary btn-lg" id="play">
+                    <svg class="btn-icon is-filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
+                    <span>Играть</span>
+                </button>
+            </div>
+        </article>
+        <article class="card series-room series-dashboard" id="room" hidden>
+            <header class="series-dashboard-header">
+                <p class="quiz-card-tags"><span class="tag">Соло</span><span class="tag">Пройдено раундов: 0 из 3</span></p>
+                <h2 class="quiz-preview-title" tabindex="-1">Вокруг света</h2>
+                <p class="series-room-step">Раунд 1 из 3</p>
+            </header>
+            <div class="series-dashboard-grid">
+                <section class="next-round">
+                    <p class="next-round-label">Следующий раунд</p>
+                    <h2 class="next-round-title">Города и силуэты</h2>
+                    <p class="progress-meta">20 с на ответ</p>
+                    <button class="btn btn-primary btn-lg" id="start">Начать раунд 1</button>
+                    <p class="quiz-preview-note">Таймер запустится после начала раунда.</p>
+                    <button class="btn btn-danger" id="finish">Завершить прохождение</button>
+                </section>
+                <section class="quiz-preview-rounds">
+                    <h2>Ваш прогресс</h2>
+                    <ol class="progress-list"></ol>
+                </section>
+            </div>
+        </article>
+        <article class="card" id="question" hidden>
+            <p class="tag" id="step"></p>
+            <h2 class="play-question" id="prompt"></h2>
+            <div id="clock"><progress id="remaining"></progress> <strong id="seconds"></strong></div>
+            <div id="choices"></div>
+            <p id="verdict" role="status"></p>
+            <button id="next" class="btn btn-primary" hidden>Следующий вопрос</button>
+        </article>
+    </div>
+    <p class="note">Esc или «К квизу» — выйти в превью. Время на ответ продолжает идти. Замедление влияет только на анимации.</p>
+    <p class="note" id="reduced" hidden>В системе включено уменьшение движения. Анимация отключена.</p>
+</main>
+</body>
+</html>

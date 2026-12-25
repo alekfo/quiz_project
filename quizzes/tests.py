@@ -1,11 +1,16 @@
 from datetime import timedelta
+from io import BytesIO
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import AnonymousUser
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from ai_generator.models import GenerationRequest
-from gameplay.models import SeriesRun
+from gameplay.models import GameSession, SeriesRun
 from quiz_project.testing import BaseTestCase, make_category, make_round, make_series, make_user
 from social.models import QuizSeriesLike, SavedQuizSeries
 
@@ -133,7 +138,7 @@ class LoginRequiredTests(BaseTestCase):
 
 
 class MenuShowcaseTests(BaseTestCase):
-    """Витрина на главной: чужие публичные серии, которые пользователь ещё не сохранил."""
+    """Гостевая витрина и популярные квизы каталога."""
 
     def setUp(self):
         super().setUp()
@@ -144,7 +149,14 @@ class MenuShowcaseTests(BaseTestCase):
     def showcase(self, user=None) -> list:
         if user is not None:
             self.client.force_login(user)
+            response = self.client.get(reverse("quizzes:quizzes_list"))
+            return list(response.context["discover_series"])
         return list(self.client.get(self.url).context["showcase_series"])
+
+    def test_authenticated_menu_has_no_showcase(self):
+        self.client.force_login(self.reader)
+        response = self.client.get(self.url)
+        self.assertNotIn("showcase_series", response.context)
 
     def test_shows_only_foreign_public_unsaved_series_with_rounds(self):
         shown = make_series(self.author, status="public", title="показывается")
@@ -200,9 +212,71 @@ class MenuShowcaseTests(BaseTestCase):
             with self.subTest(user=client_user):
                 if client_user:
                     self.client.force_login(client_user)
-                response = self.client.get(self.url)
+                url = reverse("quizzes:quizzes_list") if client_user else self.url
+                response = self.client.get(url)
                 self.assertContains(response, "Космос")
                 self.assertContains(response, reverse("quizzes:quizzes_preview", kwargs={"pk": series.pk}))
+
+
+class QuizCatalogTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.author = make_user("author")
+        self.reader = make_user("reader")
+        self.client.force_login(self.reader)
+        self.url = reverse("quizzes:quizzes_list")
+
+    def test_popular_is_default_and_excludes_own_and_saved(self):
+        shown = make_series(self.author, status="public")
+        make_series(self.reader, status="public")
+        saved = make_series(self.author, status="public")
+        SavedQuizSeries.objects.create(user=self.reader, series=saved)
+
+        context = self.client.get(self.url).context
+        self.assertEqual(context["catalog_mode"], "popular")
+        self.assertEqual(list(context["discover_series"]), [shown])
+        self.assertIsNone(context["discover_page"])
+
+    def test_all_includes_own_and_saved_public_series(self):
+        own = make_series(self.reader, status="public")
+        saved = make_series(self.author, status="public")
+        SavedQuizSeries.objects.create(user=self.reader, series=saved)
+        make_series(self.author, status="private")
+        make_series(self.reader, status="private")
+        make_series(self.author, status="public", rounds=0)
+
+        context = self.client.get(self.url, {"mode": "all"}).context
+        self.assertCountEqual(context["discover_series"], [own, saved])
+
+    def test_category_filters_both_modes(self):
+        first = make_category("История")
+        second = make_category("Спорт")
+        shown = make_series(self.author, status="public", category=first)
+        make_series(self.author, status="public", category=second)
+
+        for mode in ("popular", "all"):
+            with self.subTest(mode=mode):
+                context = self.client.get(self.url, {
+                    "mode": mode,
+                    "category": first.pk,
+                }).context
+                self.assertEqual(context["selected_category"], first.pk)
+                self.assertEqual(list(context["discover_series"]), [shown])
+
+    def test_all_is_paginated_and_popular_is_limited(self):
+        for i in range(13):
+            make_series(self.author, status="public", title=f"Квиз {i}")
+
+        popular = self.client.get(self.url).context
+        self.assertEqual(len(popular["discover_series"]), 12)
+
+        context = self.client.get(self.url, {
+            "mode": "all",
+            "page": 2,
+        }).context
+        self.assertEqual(context["discover_page"].number, 2)
+        self.assertEqual(context["discover_page"].paginator.num_pages, 2)
+        self.assertEqual(len(context["discover_series"]), 1)
 
 
 class SeriesInProgressTests(BaseTestCase):
@@ -246,15 +320,15 @@ class SeriesInProgressTests(BaseTestCase):
         found = QuizSeries.objects.with_in_progress(self.reader).filter(pk=self.series.pk)
         self.assertEqual(len(found), 1)
 
-    def test_menu_marks_started_series_and_works_for_anonymous(self):
+    def test_catalog_marks_started_series_and_menu_works_for_anonymous(self):
         self.make_run(self.reader)
         url = reverse("quizzes:menu")
         [shown] = self.client.get(url).context["showcase_series"]
         self.assertIs(shown.in_progress, False)
 
         self.client.force_login(self.reader)
-        response = self.client.get(url)
-        [shown] = response.context["showcase_series"]
+        response = self.client.get(reverse("quizzes:quizzes_list"))
+        [shown] = response.context["discover_series"]
         self.assertIs(shown.in_progress, True)
         self.assertContains(response, "Идёт игра")
 
@@ -288,6 +362,34 @@ class SeriesInProgressTests(BaseTestCase):
         self.client.force_login(self.reader)
         response = self.client.get(reverse("quizzes:quizzes_preview", kwargs={"pk": self.series.pk}))
         self.assertIs(response.context["has_run_in_progress"], False)
+
+    def test_multiplayer_run_is_not_personal_solo_progress(self):
+        SeriesRun.objects.create(series=self.series, mode="multiplayer", created_by=self.reader)
+        self.assertIs(self.in_progress_for(self.reader), False)
+        self.client.force_login(self.reader)
+        response = self.client.get(reverse("quizzes:quizzes_preview", kwargs={"pk": self.series.pk}))
+        self.assertIs(response.context["has_run_in_progress"], False)
+
+    def test_preview_starts_solo_with_post_form(self):
+        self.client.force_login(self.reader)
+        response = self.client.get(reverse("quizzes:quizzes_preview", kwargs={"pk": self.series.pk}))
+        start = reverse("gameplay:start", kwargs={"pk": self.series.pk})
+        self.assertContains(response, f'<form method="post" action="{start}">')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertNotContains(response, f'href="{start}"')
+        self.assertContains(response, "с на ответ")
+        self.assertContains(response, "Как играть")
+
+    def test_room_player_cannot_start_new_solo_from_preview(self):
+        from multiplayer.models import Room, RoomPlayer
+
+        room = Room.objects.create(title="Комната", token="previewroom", host=self.author)
+        RoomPlayer.objects.create(room=room, user=self.reader)
+        self.client.force_login(self.reader)
+        response = self.client.get(reverse("quizzes:quizzes_preview", kwargs={"pk": self.series.pk}))
+        self.assertTrue(response.context["is_player"])
+        self.assertContains(response, 'class="btn btn-primary btn-lg" disabled')
+        self.assertContains(response, "сначала выйдите из неё")
 
 
 class SeriesReadAccessTests(BaseTestCase):
@@ -396,6 +498,39 @@ class SeriesOwnerOnlyTests(BaseTestCase):
         self.assertFalse(Quiz.objects.filter(pk=self.round.pk).exists())
         self.assertEqual(self.series.rounds.count(), 1)
 
+    def test_author_cannot_delete_round_with_active_session(self):
+        """Отказ удаления сохраняет активную игровую сессию."""
+        self.client.force_login(self.author)
+        session = GameSession.objects.create(
+            quiz=self.round, mode="solo", created_by=self.author,
+        )
+
+        response = self.client.post(reverse("quizzes:round_delete", args=[self.round.pk]))
+
+        self.assertRedirects(
+            response, reverse("quizzes:quizzes_details", args=[self.series.pk]),
+            fetch_redirect_response=False,
+        )
+        self.assertTrue(Quiz.objects.filter(pk=self.round.pk).exists())
+        self.assertTrue(GameSession.objects.filter(pk=session.pk, status="in_progress").exists())
+
+    def test_author_cannot_delete_series_or_expected_round_between_sessions(self):
+        """Незавершённый прогон защищает серию и ожидаемый раунд."""
+        self.client.force_login(self.author)
+        run = SeriesRun.objects.create(
+            series=self.series, mode="solo", created_by=self.author,
+            current_round_index=self.round.round_order,
+        )
+        for name, pk in (("round_delete", self.round.pk), ("quiz_delete", self.series.pk)):
+            with self.subTest(name=name):
+                response = self.client.post(reverse(f"quizzes:{name}", args=[pk]))
+                self.assertRedirects(
+                    response, reverse("quizzes:quizzes_details", args=[self.series.pk]),
+                    fetch_redirect_response=False,
+                )
+                self.assertTrue(Quiz.objects.filter(pk=self.round.pk).exists())
+                self.assertTrue(SeriesRun.objects.filter(pk=run.pk, status="in_progress").exists())
+
     def test_stranger_cannot_delete_or_update_round(self):
         self.client.force_login(self.stranger)
         for name in ("quizzes:round_delete", "quizzes:round_update"):
@@ -424,6 +559,40 @@ class QuizCreateViewTests(BaseTestCase):
         response = self.client.get(reverse("quizzes:quizzes_create"))
         self.assertEqual(response.status_code, 200)
         self.assertIn("question_formset", response.context)
+
+    def test_manual_create_forms_save_blitz_without_fixed_points(self):
+        series = make_series(self.user, rounds=0)
+        scenarios = (
+            (reverse("quizzes:quizzes_create"), self.series_data(dynamic_scoring_mode="on")),
+            (reverse("quizzes:quizzes_create_for_series", kwargs={"series_id": series.pk}),
+             round_data(dynamic_scoring_mode="on")),
+        )
+        for url, data in scenarios:
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, 'name="dynamic_scoring_mode"')
+                self.assertContains(page, 'js/ai-generation-form.js')
+                data.pop("points_per_correct")
+                data.update(question_formset_data([{}, {}]))
+                response = self.client.post(url, data)
+                self.assertEqual(response.status_code, 302)
+                quiz = Quiz.objects.latest("pk")
+                self.assertTrue(quiz.dynamic_scoring_mode)
+                self.assertEqual(quiz.points_per_correct, 1)
+
+    def test_preview_and_details_mark_blitz_and_regular_rounds(self):
+        series = make_series(self.user, rounds=0)
+        make_round(series, dynamic_scoring_mode=True)
+        make_round(series, round_order=1, points_per_correct=7)
+        for name in ("quizzes_preview", "quizzes_details"):
+            with self.subTest(name=name):
+                response = self.client.get(reverse(f"quizzes:{name}", kwargs={"pk": series.pk}))
+                self.assertContains(response, "Блиц-раунд", count=1)
+                self.assertContains(response, "очки за скорость")
+                self.assertNotContains(response, "+1 за верный ответ")
+                self.assertNotContains(response, "Очков за ответ: 1")
+                self.assertContains(response, "Очков за ответ: 7" if name == "quizzes_details"
+                                    else "+7 за верный ответ")
 
     def test_creates_series_round_questions_and_options(self):
         data = self.series_data()
@@ -538,6 +707,71 @@ class RoundUpdateViewTests(BaseTestCase):
         questions[0].update(first_question_overrides)
         return question_formset_data(questions, initial=len(questions))
 
+    def test_saves_webp_uploaded_with_jpeg_suffix(self):
+        question = self.round.questions.first()
+        image = BytesIO()
+        Image.new("RGB", (4, 4)).save(image, format="WEBP")
+        image_bytes = image.getvalue()
+
+        with TemporaryDirectory() as root, override_settings(QUESTION_MEDIA_ROOT=root):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, {
+                    **round_data(),
+                    **self.existing_questions_data(
+                        media=SimpleUploadedFile("photo.jpg", image_bytes, content_type="image/jpeg"),
+                    ),
+                })
+
+            self.assertEqual(response.status_code, 302)
+            question.refresh_from_db()
+            self.assertEqual(question.media_kind, Question.MediaKind.IMAGE)
+            self.assertTrue(question.media.name.endswith(".webp"))
+            with question.media.open("rb") as saved_image:
+                self.assertEqual(saved_image.read(), image_bytes)
+
+    def test_replace_and_remove_question_media(self):
+        question = self.round.questions.first()
+        with TemporaryDirectory() as root, override_settings(QUESTION_MEDIA_ROOT=root):
+            image = BytesIO()
+            Image.new("RGB", (4, 4)).save(image, format="PNG")
+
+            names = []
+            for filename in ("first.png", "replacement.png"):
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(self.url, {
+                        **round_data(),
+                        **self.existing_questions_data(
+                            media=SimpleUploadedFile(filename, image.getvalue(), content_type="image/png"),
+                        ),
+                    })
+                self.assertEqual(response.status_code, 302)
+                question.refresh_from_db()
+                self.assertEqual(question.media_kind, Question.MediaKind.IMAGE)
+                self.assertTrue(question.media.storage.exists(question.media.name))
+                names.append(question.media.name)
+
+            self.assertNotEqual(names[0], names[1])
+            self.assertFalse(question.media.storage.exists(names[0]))
+
+            invalid = self.client.post(self.url, {
+                **round_data(subject=""),
+                **self.existing_questions_data(remove_media="on"),
+            })
+            self.assertContains(invalid, reverse("quizzes:author_question_media", args=[question.pk]))
+            self.assertTrue(invalid.context["question_formset"].forms[0]["remove_media"].value())
+            question.refresh_from_db()
+            self.assertEqual(question.media.name, names[1])
+            self.assertTrue(question.media.storage.exists(names[1]))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, {
+                    **round_data(), **self.existing_questions_data(remove_media="on"),
+                })
+            self.assertEqual(response.status_code, 302)
+            question.refresh_from_db()
+            self.assertFalse(question.media)
+            self.assertFalse(question.media.storage.exists(names[1]))
+
     def test_get_prefills_options_of_existing_questions(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
@@ -547,6 +781,34 @@ class RoundUpdateViewTests(BaseTestCase):
         first_form = response.context["question_formset"].forms[0]
         self.assertEqual(first_form.fields["option_1"].initial, "Вариант 0")
         self.assertEqual(first_form.fields["correct_index"].initial, 0)
+
+    def test_switch_round_between_blitz_and_regular(self):
+        for dynamic in (True, False):
+            with self.subTest(dynamic=dynamic):
+                data = round_data()
+                if dynamic:
+                    data["dynamic_scoring_mode"] = "on"
+                    data.pop("points_per_correct")
+                data.update(self.existing_questions_data())
+                self.assertEqual(self.client.post(self.url, data).status_code, 302)
+                self.round.refresh_from_db()
+                self.assertEqual(self.round.dynamic_scoring_mode, dynamic)
+                self.assertEqual(self.round.points_per_correct, 1 if dynamic else 3)
+                page = self.client.get(self.url)
+                self.assertEqual(page.context["form"]["dynamic_scoring_mode"].value(), dynamic)
+                self.assertContains(page, 'js/ai-generation-form.js')
+
+    def test_turning_off_blitz_requires_fixed_points(self):
+        self.round.dynamic_scoring_mode = True
+        self.round.save(update_fields=["dynamic_scoring_mode"])
+        data = round_data()
+        data.pop("points_per_correct")
+        data.update(self.existing_questions_data())
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("points_per_correct", response.context["form"].errors)
+        self.round.refresh_from_db()
+        self.assertTrue(self.round.dynamic_scoring_mode)
 
     def test_updates_round_fields_and_rebuilds_options(self):
         data = round_data(subject="Новая тема", time_limit_seconds="15", points_per_correct="7")

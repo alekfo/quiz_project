@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block head_scripts %}
+    {{ block.super }}
+    {% include "quizzes/_quiz_transition.html" %}
+{% endblock %}
+
 {% block title %}
     Коллекция квизов — QuizCrowd
 {% endblock %}
@@ -9,7 +14,6 @@
     <div class="page-header">
         <div>
             <h1>Коллекция квизов</h1>
-            <p class="page-subtitle">Ваши квизы и те, что вы сохранили у других авторов</p>
         </div>
         <div class="page-actions">
             <a class="btn btn-primary" href="{% url 'quizzes:quizzes_create' %}">
@@ -26,13 +30,15 @@
         </div>
     </div>
 
-    {# без JS вкладки скрыты, обе секции идут подряд со своими заголовками #}
-    <div class="tabs" role="tablist" aria-label="Коллекция квизов" data-tabs>
+    <div class="tabs collection-tabs" role="tablist" aria-label="Коллекция квизов" data-tabs>
         <button class="tab" type="button" role="tab" id="tab-own" aria-controls="own" aria-selected="true">
             Мои <span class="tab-count">{{ object_list|length }}</span>
         </button>
         <button class="tab" type="button" role="tab" id="tab-saved" aria-controls="saved" aria-selected="false">
             Добавленные <span class="tab-count">{{ saved_series|length }}</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-discover" aria-controls="discover" aria-selected="false">
+            Найти квиз
         </button>
     </div>
 
@@ -42,6 +48,7 @@
             <ul class="quiz-grid">
                 {% for quiz in object_list %}
                     <li class="card quiz-card">
+                        {% include "quizzes/_quiz_background.html" with series=quiz only %}
                         <p class="quiz-card-tags">
                             <span class="tag">Категория: {{ quiz.category }}</span>
                             {% if quiz.status == "public" %}
@@ -56,13 +63,11 @@
                         <h3 class="quiz-card-title">
                             <a class="quiz-card-link" href="{% url 'quizzes:quizzes_preview' pk=quiz.pk %}">{{ quiz.title }}</a>
                         </h3>
+                        {% include "quizzes/_quiz_card_achievement.html" with series=quiz series_card_stats=series_card_stats badge_scope="quiz-list" only %}
                         {% if quiz.description %}
                             <p class="quiz-card-description">{{ quiz.description }}</p>
                         {% endif %}
-                        <p class="quiz-card-meta">
-                            <span>Раундов: {{ quiz.rounds_count }}</span>
-                            <span aria-label="Лайков: {{ quiz.like_count }}">♥ {{ quiz.like_count }}</span>
-                        </p>
+                        {% include "quizzes/_quiz_card_meta.html" with series=quiz only %}
                     </li>
                 {% endfor %}
             </ul>
@@ -76,39 +81,58 @@
     <section class="menu-section tab-panel" id="saved" role="tabpanel" aria-labelledby="tab-saved">
         <h2 class="tab-panel-title">Добавленные</h2>
         {% if saved_series %}
-            <ul class="quiz-grid">
-                {% for ss in saved_series %}
-                    <li class="card quiz-card">
-                        <p class="quiz-card-tags">
-                            <span class="tag">Категория: {{ ss.category }}</span>
-                            {% if ss.in_progress %}
-                                <span class="tag tag-warning">Идёт игра</span>
-                            {% endif %}
-                        </p>
-                        <h3 class="quiz-card-title">
-                            <a class="quiz-card-link" href="{% url 'quizzes:quizzes_preview' pk=ss.pk %}">{{ ss.title }}</a>
-                        </h3>
-                        {% if ss.description %}
-                            <p class="quiz-card-description">{{ ss.description }}</p>
-                        {% endif %}
-                        <p class="quiz-card-author">
-                            Автор: <a href="{% url 'users:user_detail' pk=ss.user_id %}">{{ ss.user.username }}</a>
-                        </p>
-                        <p class="quiz-card-meta">
-                            <span>Раундов: {{ ss.rounds_count }}</span>
-                            <span aria-label="Лайков: {{ ss.like_count }}">♥ {{ ss.like_count }}</span>
-                        </p>
-                    </li>
-                {% endfor %}
-            </ul>
+            {% include "quizzes/_collection_grid.html" with items=saved_series scope="saved-list" %}
         {% else %}
             <p class="empty-state">
                 Вы пока не сохранили ни одного чужого квиза. Откройте понравившийся —
-                <a href="{% url 'quizzes:menu' %}">на главной</a> или в профиле автора
+                <a href="{% url 'quizzes:quizzes_list' %}?mode=popular#discover">в каталоге</a> или в профиле автора
                 среди <a href="{% url 'users:users_list' %}">пользователей</a> — и нажмите «Сохранить к себе».
             </p>
         {% endif %}
     </section>
+
+    <section class="menu-section tab-panel" id="discover" role="tabpanel" aria-labelledby="tab-discover">
+        <h2 class="tab-panel-title">Найти квиз</h2>
+        <div class="catalog-controls">
+            <form action="{% url 'quizzes:quizzes_list' %}#discover" method="get">
+                {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category }}">{% endif %}
+                <button class="rankings-period-toggle" type="submit" name="mode"
+                        value="{% if catalog_mode == 'all' %}popular{% else %}all{% endif %}"
+                        role="switch" aria-label="Все квизы" aria-checked="{% if catalog_mode == 'all' %}true{% else %}false{% endif %}">
+                    <span class="rankings-period-month" aria-hidden="true">Популярные</span>
+                    <span class="rankings-period-track" aria-hidden="true"></span>
+                    <span class="rankings-period-all" aria-hidden="true">Все квизы</span>
+                </button>
+            </form>
+            <form action="{% url 'quizzes:quizzes_list' %}#discover" method="get">
+                <input type="hidden" name="mode" value="{{ catalog_mode }}">
+                <select name="category" aria-label="Категория" id="catalog-category">
+                    <option value="">Все категории</option>
+                    {% for category in categories %}
+                        <option value="{{ category.pk }}"{% if selected_category == category.pk %} selected{% endif %}>{{ category.title }}</option>
+                    {% endfor %}
+                </select>
+                <noscript><button class="btn">Применить</button></noscript>
+            </form>
+        </div>
+        {% if discover_series %}
+            {% include "quizzes/_collection_grid.html" with items=discover_series scope="discover-list" %}
+        {% else %}
+            <p class="empty-state">По выбранным условиям квизов пока нет.</p>
+        {% endif %}
+        {% if discover_page.has_other_pages %}
+            <nav class="catalog-pages" aria-label="Страницы каталога">
+                {% if discover_page.has_previous %}
+                    <a class="btn" href="{% querystring page=discover_page.previous_page_number %}#discover">Назад</a>
+                {% endif %}
+                <span>{{ discover_page.number }} из {{ discover_page.paginator.num_pages }}</span>
+                {% if discover_page.has_next %}
+                    <a class="btn" href="{% querystring page=discover_page.next_page_number %}#discover">Далее</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </section>
+    <script src="{% static 'js/quiz-catalog.js' %}"></script>
 
     {# без defer: неактивная панель должна скрыться до первой отрисовки #}
     <script src="{% static 'js/tabs.js' %}"></script>

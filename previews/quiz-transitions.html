@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Из коллекции в превью — QuizCrowd</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link id="dark" rel="stylesheet" href="../static/css/dark-theme.css" disabled>
+    <link rel="stylesheet" href="../static/css/quiz-transitions.css">
+    <script src="../static/js/base.js"></script>
+    <script src="../static/js/quiz-transitions.js" defer></script>
+</head>
+<body>
+<main class="lab">
+    <header class="tools">
+        <span class="logo">Quiz<span>Crowd</span></span>
+        <label><input id="slow" type="checkbox"> Замедлить ×3</label>
+        <label><input id="theme" type="checkbox"> Тёмная тема</label>
+    </header>
+    <h1>Из коллекции в превью</h1>
+    <div class="modes" role="group" aria-label="Вариант перехода">
+        <button class="btn" aria-pressed="true" data-mode="expand">1 · Раскрытие</button>
+        <button class="btn" aria-pressed="false" data-mode="zoom">2 · Приближение</button>
+        <button class="btn" aria-pressed="false" data-mode="flip">3 · Переворот</button>
+        <button class="btn" aria-pressed="false" data-mode="shared">4 · Перенос элементов</button>
+        <button class="btn" aria-pressed="false" data-mode="curtain">5 · Шторка</button>
+    </div>
+    <div class="tools">
+        <button id="back" class="btn btn-ghost" disabled>← К карточке</button>
+        <button id="play" class="btn btn-primary">Открыть превью</button>
+    </div>
+    <p id="motion" hidden>В системе включено уменьшение движения. Переходы показаны без анимации.</p>
+    <div class="stage">
+        <article class="card quiz-card" id="source">
+            <div class="quiz-background-art" aria-hidden="true">
+                <img class="quiz-background-image" src="../static/img/quiz_backgrounds/geography.webp" alt="">
+            </div>
+            <p class="quiz-card-tags"><span class="tag">Категория: География</span></p>
+            <h2 class="quiz-card-title"><a class="quiz-card-link" href="#preview">Вокруг света</a></h2>
+            <p class="quiz-card-description">Узнаете город по силуэту, страну по флагу и реку по её изгибам?</p>
+            <p class="quiz-card-author">Автор: cat</p>
+            <p class="quiz-card-meta">3 раунда · 30 вопросов</p>
+        </article>
+        <article class="card quiz-preview quiz-overview" id="preview" inert>
+            <p class="quiz-card-tags"><span class="tag">Категория: География</span></p>
+            <h2 class="quiz-preview-title" tabindex="-1">Вокруг света</h2>
+            <details class="disclosure">
+                <summary class="btn">Описание</summary>
+                <p class="disclosure-body">Узнаете город по силуэту, страну по флагу и реку по её изгибам?</p>
+            </details>
+            <p class="quiz-preview-author">Автор: cat</p>
+            <div class="quiz-overview-grid">
+                <section class="quiz-preview-rounds">
+                    <h2>Раундов: 3</h2>
+                    <ol class="progress-list">
+                        <li class="progress-item"><span class="progress-text"><span class="progress-subject">Города и силуэты</span><span class="progress-meta">20 с на ответ</span></span></li>
+                        <li class="progress-item"><span class="progress-text"><span class="progress-subject">Флаги мира</span><span class="progress-meta">15 с на ответ</span></span></li>
+                        <li class="progress-item"><span class="progress-text"><span class="progress-subject">Реки и озёра</span><span class="progress-meta">30 с на ответ</span></span></li>
+                    </ol>
+                </section>
+                <aside class="quiz-play-guide">
+                    <h2>Как играть</h2>
+                    <ul class="start-rules">
+                        <li>Проходите раунды по порядку. Очки складываются в общий счёт.</li>
+                        <li>Между раундами можно прерваться. Прогресс сохранится.</li>
+                    </ul>
+                </aside>
+            </div>
+            <div class="quiz-actions"><button class="btn btn-primary btn-lg" disabled>Играть</button></div>
+        </article>
+    </div>
+    <p class="note">Нажмите на карточку или выберите эффект для показа. Esc вернёт карточку. Запуск игры на стенде отключён.</p>
+</main>
+</body>
+</html>

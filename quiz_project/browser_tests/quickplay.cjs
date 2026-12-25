@@ -1,0 +1,153 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {run, until} = require('./browser.cjs');
+
+const button = (page, name) => page.getByRole('button', {name, exact: true});
+const visible = locator => locator.waitFor({state: 'visible'});
+
+function observe(page) {
+    const trace = {states: [], connections: 0, refreshes: 0, reads: 0};
+    page.on('request', request => {
+        if (request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/quickplay/')) {
+            trace.reads++;
+        }
+    });
+    page.on('websocket', socket => {
+        if (!new URL(socket.url()).pathname.startsWith('/ws/quickplay/')) return;
+        const connection = ++trace.connections;
+        socket.on('framesent', ({payload}) => {
+            if (payload !== 'refresh') return;
+            trace.refreshes++;
+            // Обновление при переходе от чтения к ответам не сбрасывает интервал 15 с.
+            const last = trace.states.at(-1);
+            trace.tick = last?.connection === connection && last.phase === 'question_open'
+                ? {sent: performance.now(), offset: trace.states.length, connection} : null;
+        });
+        socket.on('framereceived', ({payload}) => {
+            try {
+                const frame = JSON.parse(payload);
+                if (frame.type === 'state') trace.states.push({connection, ...frame.state});
+            } catch { trace.invalid = true; }
+        });
+    });
+    return trace;
+}
+
+async function join(open, url, nickname, dark) {
+    const page = await open({width: 390, height: 844, dark});
+    const trace = observe(page);
+    // Сохраняем ссылку на настоящий сокет, чтобы один раз оборвать его без перезагрузки.
+    await page.addInitScript(() => {
+        window.WebSocket = new Proxy(window.WebSocket, {
+            construct(Target, args) {
+                const socket = new Target(...args);
+                if (new URL(socket.url).pathname.startsWith('/ws/quickplay/')) {
+                    window.disconnectGuest = () => socket.close(4000);
+                }
+                return socket;
+            },
+        });
+    });
+    await page.goto(url);
+    await page.locator('#quickplay-nickname').fill(nickname);
+    await page.locator('.quickplay-icon-options label').first().click();
+    await button(page, 'Войти в игру').press('Enter');
+    await visible(page.locator('#quickplay[data-screen="player"]'));
+    await until(() => trace.states.some(state => state.nickname === nickname));
+    assert.equal(await page.locator('#dark-theme-styles').getAttribute('media'), dark ? 'all' : 'not all');
+    return {page, trace};
+}
+
+run('quickplay', async ({open, step, pass, origin, previewPath, correctText}) => {
+    step('host-room');
+    const host = await open({width: 1280, height: 800, host: true});
+    const trace = observe(host);
+    const preview = new URL(previewPath, origin);
+    assert.equal(preview.origin, origin);
+    await host.goto(preview.href);
+    await button(host, 'Играть с друзьями').click();
+    await until(() => trace.states.some(state => state.invite_url));
+    const invite = new URL(trace.states.at(-1).invite_url, origin);
+    assert.equal(invite.origin, origin);
+    pass();
+
+    step('two-guests');
+    const one = await join(open, invite.href, 'Вася', true);
+    const two = await join(open, invite.href, 'Петя', false);
+    await until(() => trace.states.at(-1).players.length === 2);
+    pass();
+
+    step('question-open');
+    await button(host, 'Начать квиз').click();
+    for (const guest of [one, two]) {
+        await button(guest.page, 'Готов').click();
+        await visible(button(guest.page, 'Вы готовы'));
+    }
+    await button(host, 'Начать раунд').click();
+    for (const page of [host, one.page, two.page]) {
+        await visible(page.locator('#quickplay[data-phase="question_open"]'));
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    const option = one.page.getByText(correctText, {exact: true});
+    await option.click();
+    pass();
+
+    step('host-refresh');
+    await until(() => {
+        const tick = trace.tick;
+        const state = trace.states.at(-1);
+        return tick && tick.connection === trace.connections && performance.now() - tick.sent < 5000 &&
+            trace.states.length > tick.offset && state.connection === tick.connection &&
+            state.phase === 'question_open' && state.players.every(p => !p.has_answered);
+    }, 18000);
+    pass();
+    step('host-push');
+    const {connections, refreshes, reads} = trace;
+    const start = trace.states.length;
+    const [response] = await Promise.all([
+        one.page.waitForResponse(r => r.url().endsWith('/answer/') && r.request().method() === 'POST'),
+        button(one.page, 'Ответить').click(),
+    ]);
+    const row = host.locator('.quickplay-question-roster li').filter({hasText: 'Вася'});
+    await visible(row.getByText('Ответил', {exact: true}));
+    const pushed = trace.states.slice(start).find(s => s.phase === 'question_open' &&
+        s.players.some(p => p.nickname === 'Вася' && p.has_answered));
+    assert(pushed && pushed.players.some(p => p.nickname === 'Петя' && p.has_answered === false));
+    assert.equal(trace.connections, connections);
+    assert.equal(trace.refreshes, refreshes);
+    assert.equal(trace.reads, reads);
+    pass();
+
+    step('personal-verdict');
+    assert(response.ok());
+    const verdict = await response.json();
+    assert(verdict.is_correct && verdict.points_awarded > 0);
+    assert.equal(verdict.score, verdict.points_awarded);
+    await visible(one.page.locator('.verdict.is-correct'));
+    assert.equal(await one.page.locator('#quickplay-score').textContent(), String(verdict.score));
+    pass();
+
+    step('reconnect');
+    const before = one.trace.connections;
+    await one.page.evaluate(() => window.disconnectGuest());
+    await until(() => one.trace.states.some(s => s.connection > before &&
+        s.verdict?.option_id === verdict.option_id && s.verdict.is_correct && s.score === verdict.score));
+    await visible(one.page.locator('.verdict.is-correct'));
+    pass();
+
+    step('private-state');
+    // Переподключение второго игрока проверяет актуальное состояние с сервера.
+    const previous = two.trace.connections;
+    await two.page.evaluate(() => window.disconnectGuest());
+    await until(() => two.trace.states.some(s => s.connection > previous && s.phase === 'question_open'));
+    for (const s of two.trace.states) {
+        assert.equal(s.nickname, 'Петя');
+        assert.equal(s.score, 0);
+        assert(!s.verdict && !s.players && !s.question?.correct_option_id);
+    }
+    assert.equal(await two.page.locator('.verdict').count(), 0);
+    await visible(button(two.page, 'Ответить'));
+    for (const record of [trace, one.trace, two.trace]) assert(!record.invalid);
+    pass();
+});

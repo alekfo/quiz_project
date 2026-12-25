@@ -1,0 +1,33 @@
+{% if media_state.phase != "failed" %}
+    {% if question_media.kind == "image" or role == "host_observer" or media_state.phase == "loading" or media_state.phase == "playing" %}
+        <div class="play-media"
+             {% if role == "player" and media_state.phase == "loading" or role == "player" and media_state.phase == "playing" %}
+             data-media-phase="{{ media_state.phase }}"
+             data-start-url="{{ question_media.start_url }}"
+             data-server-now="{{ media_state.server_now }}"
+             data-load-deadline="{{ media_state.load_deadline }}"
+             data-warning-ends-at="{{ media_state.warning_ends_at }}"
+             data-started-at="{{ media_state.started_at|default_if_none:'' }}"
+             data-answer-opens-at="{{ media_state.answer_opens_at|default_if_none:'' }}"
+             {% endif %}>
+            {% if question_media.kind == "image" %}
+                <img id="question-image-{{ current_question.pk }}" hx-preserve src="{{ question_media.url }}" alt="Изображение к вопросу">
+            {% elif question_media.kind == "audio" %}
+                <audio src="{{ question_media.url }}" preload="auto" {% if role == "host_observer" %}controls{% endif %}></audio>
+            {% elif question_media.kind == "video" %}
+                <video src="{{ question_media.url }}" preload="auto" playsinline {% if role == "host_observer" %}controls{% endif %}></video>
+            {% endif %}
+            {% if role == "player" and media_state.phase == "loading" or role == "player" and media_state.phase == "playing" %}
+                <p class="quiz-preview-note" data-media-message role="status">
+                    {% if question_media.kind == "image" %}Загружаем изображение…
+                    {% elif media_state.phase == "playing" %}Продолжаем воспроизведение…
+                    {% elif question_media.kind == "audio" %}Сейчас прозвучит аудио. Включите звук.
+                    {% else %}Сейчас начнётся видео. Включите звук.{% endif %}
+                </p>
+                <button type="button" class="btn" data-media-play hidden>Воспроизвести</button>
+                <noscript><p class="quiz-preview-note">Для вопросов с медиа включите JavaScript.</p></noscript>
+                {% csrf_token %}
+            {% endif %}
+        </div>
+    {% endif %}
+{% endif %}

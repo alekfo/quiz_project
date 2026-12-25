@@ -23,15 +23,52 @@ services:
     volumes:
       - static_files:/app/staticfiles
       - media_files:/app/media
+      - question_media_files:/app/private_media/questions
     env_file:
       - .env
     depends_on:
       - quiz-db
       - quiz-redis
     restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client
+          import sys
+          conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=3)
+          conn.request("GET", "/", headers={"Host": "quizcrowd.online"})
+          sys.exit(0 if conn.getresponse().status == 302 else 1)
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
     networks:
       - internal
-      - shared_nginx
+      - proxy
+
+  nginx:
+    image: nginx:alpine
+    container_name: quiz-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+      - static_files:/static:ro
+      - media_files:/media:ro
+      - question_media_files:/private-question-media:ro
+      - /etc/letsencrypt/live/quizcrowd.online:/etc/letsencrypt/live/quizcrowd.online:ro
+      - /etc/letsencrypt/archive/quizcrowd.online:/etc/letsencrypt/archive/quizcrowd.online:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - proxy
 
 volumes:
   postgres_data:
@@ -40,9 +77,9 @@ volumes:
     name: quiz_static_files
   media_files:
     name: quiz_media_files
+  question_media_files:
+    name: quiz_question_media_files
 
 networks:
   internal:
-  shared_nginx:
-    external: true
-    name: prepmate_default
+  proxy:

@@ -218,3 +218,19 @@ __marimo__/
 .streamlit/secrets.toml
 
 /media/
+/private_media/
+/capacity_per_users.html
+/load_tests/
+/report_*.html
+/dev_server.md
+/plans/iphone_connection_bug.md
+/plans/agents_managment_plan.md
+/.agents/skills/agent-team-architect/
+/plans/timeweb_https_2026-12-15.txt
+/plans/hooks_plan.md
+/plans/hooks_spawn_patch.md
+/.codex-local/
+/infrastructure_reports/
+/playwright-report/
+/test-results/
+/blob-report/
