@@ -17,7 +17,7 @@ def category(name, cwd):
         return None
     path = Path(cwd) / name
     relative = path.relative_to(ROOT)
-    checkpoint = re.fullmatch(r"\.codex-local/tasks/[0-9]+/(checkpoint|release)\.json", relative.as_posix())
+    checkpoint = re.fullmatch(r"\.codex-local/tasks/[0-9]+/checkpoint\.json", relative.as_posix())
     current = ROOT
     for part in relative.parts:
         if ((part.startswith(".") and not checkpoint) or part.endswith((" ", ".")) or ":" in part or "~" in part
@@ -30,7 +30,7 @@ def category(name, cwd):
         return None
     first, *rest = relative.parts
     if checkpoint:
-        return "checkpoint" if checkpoint[1] == "checkpoint" else "release-request"
+        return "checkpoint"
     if relative.as_posix() in {"FRONTEND.md", "PROJECT_HISTORY.md"}:
         return "project-doc"
     if first == "docs" and rest and rest[0].casefold() == "backlog" and rest[0] != "backlog":

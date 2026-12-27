@@ -1,9 +1,8 @@
-{% extends "base.html" %}
+{% extends "compact_page.html" %}
 
 {% block title %}Уведомления — QuizCrowd{% endblock %}
 
-{% block body %}
-    <div class="rankings">
+{% block compact_body %}
         <h1>Уведомления</h1>
         {% for notification in notifications %}
             {% with award=notification.award %}
@@ -50,5 +49,4 @@
                 {% endif %}
             </nav>
         {% endif %}
-    </div>
 {% endblock %}
