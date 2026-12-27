@@ -96,8 +96,17 @@ def operation(command, cwd, *, role=None):
         return "read"
     if name in {"pwd", "Get-Location", "Get-Date"} and not args:
         return "read"
+    if name in {"head", "tail"}:
+        if args[:1] == ["-n"]:
+            if len(args) < 2 or not re.fullmatch(r"[0-9]+", args[1]):
+                return None
+            args = args[2:]
+        elif args and re.fullmatch(r"-[0-9]+", args[0]):
+            args = args[1:]
+        if args and all(safe_path(path, cwd) for path in args):
+            return "read"
     if name in {"cat", "ls", "Get-Content", "Get-ChildItem", "Test-Path", "Get-Item",
-                "Get-FileHash", "rg", "head", "tail", "Select-String"}:
+                "Get-FileHash", "rg", "Select-String"}:
         flags = {"-Name", "-File", "-Directory", "-LiteralPath", "-Path", "-Pattern",
                  "-Encoding", "-TotalCount", "-Tail", "-Raw", "-n", "--files", "-l", "-i"}
         if all(a in flags or safe_path(a, cwd) for a in args):
