@@ -1,4 +1,4 @@
-# Git и диагностика dev доступны только через фиксированные локальные команды.
+# Допустимые формы команд проверяет guard_bash.py.
 [roles.coordinator]
 shell = ["read", "check", "test", "diagnostics"]
 files = ["learning", "plans", "docs", "checkpoint"]
@@ -7,8 +7,9 @@ delegate = ["backend", "qa", "senior-reviewer", "frontend", "ui-designer", "brow
             "performance", "security", "devops"]
 
 [roles.git]
-shell = ["read", "github-version", "release"]
-files = ["release-request"]
+shell = ["read", "github-version", "git-add", "git-commit", "git-push", "git-remote",
+         "pr-read", "pr-create", "pr-merge"]
+files = []
 
 [roles.documentation]
 shell = ["read"]

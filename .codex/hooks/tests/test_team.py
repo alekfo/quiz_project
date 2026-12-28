@@ -25,6 +25,26 @@ PROFILES = {
 class TeamPermissions(unittest.TestCase):
     check_hook = guards.GuardTests.check_hook
 
+    def test_checkpoint_commands(self):
+        for command in ('git check-ignore .codex-local/tasks/42/checkpoint.json',
+                        'cat .dockerignore', 'date -Iseconds'):
+            self.check_hook('Bash', guards.event('Bash', command), allowed=True)
+        self.check_hook('Bash', guards.event('Bash', 'date -Iseconds', 'devops'))
+        self.check_hook('Bash', guards.event('Bash', 'date -Iseconds -s now'))
+
+    def test_report_listing_scope(self):
+        for path in ('infrastructure_reports', './infrastructure_reports/',
+                     'infrastructure_reports/', './infrastructure_reports'):
+            event = guards.event('Bash', 'ls -la ' + path, 'devops')
+            self.check_hook('Bash', event, allowed=True)
+            self.assertTrue(guard_bash.check(event, 'devops', {'shell': []}))
+            self.check_hook('Bash', dict(event, cwd=str(HERE)))
+        for path in ('/infrastructure_reports/', '../infrastructure_reports', '.aws',
+                     'infrastructure_reports && pwd'):
+            self.check_hook('Bash', guards.event('Bash', 'ls -la ' + path, 'devops'))
+        for role in (None, 'qa'):
+            self.check_hook('Bash', guards.event('Bash', 'ls -la infrastructure_reports', role))
+
     def test_e2e_commands_require_unrevoked_permission(self):
         for role, right, command in (
             ('qa', 'test', '.venv/bin/python -m quiz_project.browser_tests.server'),
@@ -110,6 +130,28 @@ class TeamPermissions(unittest.TestCase):
 
 
 class LocalChecks(unittest.TestCase):
+    def test_health_retry_without_success(self):
+        now = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            reports = root / 'infrastructure_reports'
+            reports.mkdir()
+            record = reports / 'last_check.json'
+            self.assertTrue(checks.startup(root, now)['health_due'])
+            for attempt, due in (
+                (now.isoformat(), False),
+                ('2026-12-24T15:00:00+03:00', False),
+                ('2026-12-24T14:59:59+03:00', True),
+                ('2026-12-25T12:00:01+00:00', True),
+                ('2026-12-25T12:00:00', True),
+                ('broken', True),
+            ):
+                with self.subTest(attempt=attempt):
+                    data = dict(last_attempt=attempt, outcome='ssh_error', last_success=None)
+                    record.write_text(json.dumps(data), encoding='utf-8')
+                    self.assertEqual(checks.startup(root, now)['health_due'], due)
+                    self.assertEqual(json.loads(record.read_text(encoding='utf-8')), data)
+
     def test_backlog_seven_day_boundary(self):
         today = date(2026, 12, 25)
         for last in (None, 'invalid', '2026-12-17', '2026-12-26'):

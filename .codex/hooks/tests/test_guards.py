@@ -101,6 +101,21 @@ class GuardTests(unittest.TestCase):
             with self.subTest(role=role, command=command):
                 self.check_hook("Bash", event("Bash", command, role), allowed=True)
 
+    def test_git_head_tail_line_counts(self):
+        for tool in ("head", "tail"):
+            for count in ("-30", "-n 30"):
+                for path, allowed in (
+                    ("AGENTS.md", True), (".env", False), ("../outside", False),
+                    ("AGENTS.md && pwd", False), ("AGENTS.md .env", False),
+                ):
+                    command = f"{tool} {count} {path}"
+                    with self.subTest(command=command):
+                        self.check_hook("Bash", event("Bash", command, "git"), allowed=allowed)
+            for flag in ("-30f", "-f", "--follow"):
+                command = f"{tool} {flag} AGENTS.md"
+                with self.subTest(command=command):
+                    self.check_hook("Bash", event("Bash", command, "git"))
+
     def test_shell_deny(self):
         for command in (
             "unknown-command", "git add .", "git commit", "git push", "git reset --hard",

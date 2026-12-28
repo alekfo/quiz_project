@@ -108,7 +108,8 @@ def startup(root, now):
     report = _record(reports / "last_check.json") if _directory(reports) else {}
     return {
         "todo_due": todo_due(dates[0] if len(dates) == 1 else None, now.astimezone(MOSCOW).date()),
-        "health_due": health_due(report.get("last_success"), now),
+        "health_due": (health_due(report.get("last_success"), now)
+                       and health_due(report.get("last_attempt"), now)),
         "checkpoints": checkpoints(root),
         "limits": resource_check(known=False, risk=False),
     }
