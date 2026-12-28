@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Регистрация — Quiz_proj{% endblock %}
+{% block title %}Регистрация — QuizCrowd{% endblock %}
 
 {% block body %}
 <div class="auth-card">
@@ -8,8 +8,9 @@
 
   <form method="post" class="registration-form">
     {% csrf_token %}
+    <input type="hidden" name="revision_key" value="{{ revision_key }}">
 
-    {% if form.username.errors or form.email.errors or form.password1.errors or form.password2.errors or form.privacy_policy.errors %}
+    {% if form.errors %}
       <p class="registration-errors" role="alert">Исправьте ошибки в выделенных полях.</p>
     {% endif %}
     {{ form.non_field_errors }}
@@ -59,15 +60,23 @@
         {{ form.privacy_policy }}
         <label for="{{ form.privacy_policy.id_for_label }}">
           Я ознакомлен(а) с
-          <a href="{% url 'users:privacy_policy' %}" target="_blank">Политикой конфиденциальности</a>
-          и <a href="{% url 'users:public_offer' %}" target="_blank">Договором публичной оферты</a>,
-          согласен(на) с их условиями и даю согласие на обработку персональных данных
+          <a href="{% url 'users:privacy_policy' %}" target="_blank" rel="noopener">Политикой конфиденциальности</a>
+          и принимаю условия <a href="{% url 'users:public_offer' %}" target="_blank" rel="noopener">Публичной оферты</a>
         </label>
       </div>
       {{ form.privacy_policy.errors }}
     </div>
+    <div class="form-field">
+      <div class="registration-consent">
+        {{ form.personal_data_consent }}
+        <label for="{{ form.personal_data_consent.id_for_label }}">
+          Я даю <a href="{% url 'users:personal_data_consent' %}" target="_blank" rel="noopener">согласие на обработку персональных данных</a>
+        </label>
+      </div>
+      {{ form.personal_data_consent.errors }}
+    </div>
     <div class="form-actions registration-actions">
-      <button class="btn" type="submit" id="submit-btn" disabled>Зарегистрироваться</button>
+      <button class="btn" type="submit" id="submit-btn">Зарегистрироваться</button>
     </div>
 
   </form>
@@ -77,12 +86,14 @@
 
 <script>
   (function () {
-    var cb = document.getElementById('{{ form.privacy_policy.id_for_label }}');
-    var btn = document.getElementById('submit-btn');
-    btn.disabled = !cb.checked;
-    cb.addEventListener('change', function () {
-      btn.disabled = !this.checked;
-    });
+    const form = document.querySelector('.registration-form');
+    const button = form.querySelector('#submit-btn');
+    function updateButton() {
+      button.disabled = !form.elements.privacy_policy.checked || !form.elements.personal_data_consent.checked;
+    }
+    form.addEventListener('change', updateButton);
+    window.addEventListener('pageshow', updateButton);
+    updateButton();
   })();
 </script>
 {% endblock %}

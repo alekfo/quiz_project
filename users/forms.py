@@ -47,7 +47,11 @@ class RegisterForm(UserCreationForm):
     )
     privacy_policy = forms.BooleanField(
         required=True,
-        error_messages={'required': 'Необходимо принять политику конфиденциальности для регистрации.'},
+        error_messages={'required': 'Подтвердите ознакомление с политикой и принятие оферты.'},
+    )
+    personal_data_consent = forms.BooleanField(
+        required=True,
+        error_messages={'required': 'Подтвердите согласие на обработку персональных данных.'},
     )
     # Honeypot: невидимое для людей поле. Простые боты заполняют все input'ы
     # формы автоматически, человек его не видит и не трогает.
@@ -66,11 +70,10 @@ class RegisterForm(UserCreationForm):
         # (username здесь — модельное поле; password1/password2 уже объявлены явно на
         # родительском классе, их включение сюда чисто для наглядности).
         # На поля, объявленные прямо на классе формы (email — тоже модельное и явно
-        # переопределённое; website, privacy_policy — вообще не из модели), fields не
+        # переопределённое; website и обе отметки — не из модели), fields не
         # влияет: такие поля всегда попадают в форму. Разница в другом — form.save()
         # берёт cleaned_data только по ключам из fields, поэтому email (он в fields)
-        # запишется в user.email, а website/privacy_policy (их в fields нет и не может
-        # быть — таких колонок в User нет) в модель не попадут никогда, даже при save().
+        # запишется в user.email, а служебные поля в User не попадут.
         fields = ('username', 'email', 'password1', 'password2')
 
     def clean_website(self):

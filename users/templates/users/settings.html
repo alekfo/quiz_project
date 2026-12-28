@@ -97,6 +97,11 @@
                 <a class="btn settings-action" href="{% url 'users:public_offer' %}"
                    aria-label="Открыть публичную оферту">Открыть</a>
             </div>
+            <div class="settings-row">
+                <h3>Согласие на обработку персональных данных</h3>
+                <a class="btn settings-action" href="{% url 'users:personal_data_consent' %}"
+                   aria-label="Открыть согласие на обработку персональных данных">Открыть</a>
+            </div>
         </section>
     </div>
 {% endblock %}

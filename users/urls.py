@@ -47,6 +47,7 @@ urlpatterns = [
     path('send-confirmation/', views.send_confirmation, name='send_confirmation'),
     path('privacy-policy/', views.privacy_policy, name='privacy_policy'),
     path('public-offer/', views.public_offer, name='public_offer'),
+    path('personal-data-consent/', views.personal_data_consent, name='personal_data_consent'),
     path('feedback/', views.feedback, name='feedback'),
     path('about-project/', views.about, name='about_project'),
     path("about_me/", views.AboutMeView.as_view(), name="about_me"),

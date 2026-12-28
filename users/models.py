@@ -75,3 +75,13 @@ class User(AbstractUser):
                 name="user_media_warning_within_daily_limit",
             ),
         ]
+
+
+class RegistrationConsent(models.Model):
+    """Редакции, подтверждённые при регистрации через форму QuizCrowd."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="registration_consent")
+    accepted_at = models.DateTimeField(auto_now_add=True)
+    policy_version = models.DateField()
+    offer_version = models.DateField()
+    consent_version = models.DateField()

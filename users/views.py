@@ -14,9 +14,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView, ListView, DetailView, UpdateView
+from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from . import legal
+from .models import RegistrationConsent
 from .forms import BackgroundForm, RegisterForm, ProfileUpdateForm
 from social.services import get_follow_context
 from quizzes.models import QuizSeries
@@ -159,12 +162,17 @@ def register(request: HttpRequest):
         if attempts >= _REGISTER_RATE_LIMIT:
             logger.warning("Registration rate limit hit for ip=%s", ip)
             messages.error(request, 'Слишком много попыток регистрации с вашего адреса. Попробуйте позже.')
-            return render(request, 'users/register.html', {'form': RegisterForm()})
+            return render(request, 'users/register.html', {'form': RegisterForm(), 'revision_key': legal.revision_key()})
         cache.set(rate_key, attempts + 1, timeout=3600)
 
+        if request.POST.get("revision_key") != legal.revision_key():
+            messages.error(request, "Документы обновились. Ознакомьтесь с текущими редакциями и подтвердите их заново.")
+            return redirect("users:register")
         form = RegisterForm(request.POST)
         if form.is_valid():
-            user = form.save()
+            with transaction.atomic():
+                user = form.save()
+                RegistrationConsent.objects.create(user=user, **legal.registration_versions())
             login(request, user)
             logger.info("New user registered: %s <%s> ip=%s", user.username, user.email, ip)
             _notify_admin_new_user(user)
@@ -179,15 +187,24 @@ def register(request: HttpRequest):
             return redirect('quizzes:menu')
     else:
         form = RegisterForm()
-    return render(request, 'users/register.html', {'form': form})
+    return render(request, 'users/register.html', {'form': form, 'revision_key': legal.revision_key()})
+
+def _document(request, template, version):
+    return render(request, template, {
+        "revision": version, "operator": legal.OPERATOR,
+        "inn": legal.INN, "contact": legal.EMAIL,
+    })
+
 
 def privacy_policy(request: HttpRequest):
-    """Страница политики конфиденциальности."""
-    return render(request, 'users/privacy_policy.html')
+    return _document(request, "users/privacy_policy.html", legal.POLICY_VERSION)
 
 def public_offer(request: HttpRequest):
-    """Страница договора публичной оферты."""
-    return render(request, 'users/public_offer.html')
+    return _document(request, "users/public_offer.html", legal.OFFER_VERSION)
+
+
+def personal_data_consent(request: HttpRequest):
+    return _document(request, "users/personal_data_consent.html", legal.CONSENT_VERSION)
 
 def feedback(request: HttpRequest):
     """Страница для обратной связи"""

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block head_scripts %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/legal.css' %}">
+  <script defer src="{% static 'js/legal.js' %}"></script>
+{% endblock %}
+
+{% block title %}{% block document_title %}{% endblock %} — QuizCrowd{% endblock %}
+
+{% block body %}
+<article class="legal-page">
+  <header>
+    <h1>{% block heading %}{% endblock %}</h1>
+    <p class="legal-subtitle">{% block subtitle %}{% endblock %}Редакция от <time datetime="{{ revision|date:'Y-m-d' }}">{{ revision|date:"d.m.Y" }}</time></p>
+  </header>
+  <div class="legal-body">
+    {% block document %}{% endblock %}
+  </div>
+  <div class="legal-back">
+    <a class="btn" data-legal-back href="{% if user.is_authenticated %}{% url 'users:settings' %}#documents-heading{% else %}{% url 'users:register' %}{% endif %}">← Вернуться</a>
+  </div>
+</article>
+{% endblock %}
