@@ -4,6 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml" sizes="any">
+    <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}" sizes="180x180">
     {# hx-push-url: если состояния страницы нет в истории HTMX (кнопка «Назад» после F5), #}
     {# перезагрузить страницу целиком - иначе вьюха на запрос с HX-Request отдала бы один partial #}
     <meta name="htmx-config" content='{"refreshOnHistoryMiss": true}'>
