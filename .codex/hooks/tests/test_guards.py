@@ -246,27 +246,9 @@ class GuardTests(unittest.TestCase):
                 data["tool_name"] = name
                 self.check_hook("spawn_agent", data)
 
-    def test_spawn_matchers(self):
-        import re
-
+    def test_project_hooks_are_disabled(self):
         config = json.loads((HOOKS.parent / "hooks.json").read_text(encoding="utf-8"))
-        groups = config["hooks"]["PreToolUse"]
-        for name in ("spawn_agent", "collaborationspawn_agent",
-                     "other_spawn_agent", "spawn_agent_extra", "Bash", "apply_patch"):
-            with self.subTest(name=name):
-                handlers = [
-                    hook for group in groups
-                    if re.search(group["matcher"], name)
-                    for hook in group["hooks"]
-                    if "guard_agents.py" in hook.get("command", "")
-                    or "guard_agents.py" in hook.get("commandWindows", "")
-                ]
-                expected = int(name in ("spawn_agent", "collaborationspawn_agent"))
-                self.assertEqual(len(handlers), expected)
-                for hook in handlers:
-                    self.assertEqual(hook["type"], "command")
-                    for key in ("command", "commandWindows"):
-                        self.assertIn("guard_agents.py", hook[key])
+        self.assertEqual(config["hooks"], {})
 
     def test_incomplete_identity_cannot_delegate(self):
         for field in ("agent_id", "agent_type"):

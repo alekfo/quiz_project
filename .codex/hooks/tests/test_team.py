@@ -56,19 +56,24 @@ class TeamPermissions(unittest.TestCase):
                 self.assertIsNone(guard_bash.check(event, role, {'shell': ['read', right]}))
                 self.assertTrue(guard_bash.check(event, role, {'shell': ['read']}))
 
-    def test_registered_roles_can_read_but_not_delegate(self):
+    def test_project_review_profiles(self):
         agents = guards.HOOKS.parent / 'agents'
-        self.assertEqual({p.stem for p in agents.glob('*.toml')}, PROFILES)
+        expected = {'senior-reviewer', 'security'}
+        self.assertEqual({p.stem for p in agents.glob('*.toml')}, expected)
+        for role in sorted(expected):
+            with self.subTest(role=role):
+                profile = tomllib.loads((agents / f'{role}.toml').read_text(encoding='utf-8'))
+                self.assertEqual(profile['name'], role)
+                self.assertTrue(profile['description'].strip())
+                self.assertTrue(profile['developer_instructions'].strip())
+
+    def test_legacy_hook_roles_can_read_but_not_delegate(self):
         roles = tomllib.loads((guards.HOOKS / 'permissions.toml').read_text(encoding='utf-8'))['roles']
         self.assertEqual(set(roles), PROFILES | {'coordinator'})
         self.assertEqual(set(roles['coordinator']['delegate']), PROFILES)
         self.assertEqual(policy.PROFILES, PROFILES)
         for role in sorted(PROFILES):
             with self.subTest(role=role):
-                profile = tomllib.loads((agents / f'{role}.toml').read_text(encoding='utf-8'))
-                self.assertEqual(profile['name'], role)
-                self.assertTrue(profile['description'].strip())
-                self.assertTrue(profile['developer_instructions'].strip())
                 request = guards.event('spawn_agent', role)
                 request['tool_name'] = 'collaborationspawn_agent'
                 self.check_hook('spawn_agent', request, allowed=True)
