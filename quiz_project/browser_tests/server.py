@@ -127,7 +127,7 @@ class TestEndpoint:
             self.stop()
 
 
-def serve(root, run_id):
+def serve(root, run_id, *, awards=False):
     from daphne.server import Server, reactor
     from django.conf import settings
     from django.contrib.staticfiles.handlers import ASGIStaticFilesHandler
@@ -138,6 +138,9 @@ def serve(root, run_id):
     from .fixtures import make_quickplay
 
     host, series = make_quickplay()
+    if awards:
+        from .fixtures import make_awards
+        make_awards(host)
     question = series.rounds.get().questions.get(order=0)
     correct_text = question.options.get(is_correct=True).text
     client = Client()
@@ -174,7 +177,7 @@ def serve(root, run_id):
         raise RuntimeError("Не удалось запустить Daphne.")
 
 
-def main():
+def main(*, awards=False):
     import django
     from django.conf import settings
     from django.db import connections
@@ -192,7 +195,7 @@ def main():
             db.creation.create_test_db(verbosity=0, autoclobber=False, serialize=False)
             if db.settings_dict["NAME"] != str(root / "test.sqlite3"):
                 raise RuntimeError("Не удалось изолировать тестовую БД.")
-            serve(root, run_id)
+            serve(root, run_id, awards=awards)
         finally:
             connections.close_all()
     finally:
@@ -200,4 +203,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--awards", action="store_true")
+    main(**vars(parser.parse_args()))

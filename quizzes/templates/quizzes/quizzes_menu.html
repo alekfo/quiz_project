@@ -6,6 +6,11 @@
     {% if user.is_authenticated %}
         <link rel="stylesheet" href="{% static 'css/home-fan.css' %}">
         <script defer src="{% static 'js/home-fan.js' %}"></script>
+        {% if award_queue %}
+            <link rel="stylesheet" href="{% static 'css/award-ceremony.css' %}">
+            <script defer src="{% static 'js/award-motion.js' %}"></script>
+            <script defer src="{% static 'js/award-delivery.js' %}"></script>
+        {% endif %}
     {% else %}
         {% include "quizzes/_quiz_transition.html" %}
         <link rel="stylesheet" href="{% static 'css/guest-home.css' %}">
@@ -23,6 +28,7 @@
 {% block body %}
     {% if user.is_authenticated %}
         {% include "quizzes/_home_fan.html" %}
+        {% if award_queue %}{% include "quizzes/_award_ceremony.html" %}{% endif %}
         {% if active_quick_room_id %}
             <div class="hero-actions">
                 <a class="btn btn-pulse" href="{% url 'quickplay:host_room' pk=active_quick_room_id %}">

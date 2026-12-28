@@ -9,7 +9,7 @@ def notification_counts(request) -> dict:
     header_player_points = 0
     header_author_points = 0
     if request.user.is_authenticated:
-        unread_notifications_count = Notification.objects.filter(recipient=request.user, read_at__isnull=True).count()
+        unread_notifications_count = Notification.objects.delivered_to(request.user).filter(read_at__isnull=True).count()
         header_player_points = RatingEntry.objects.filter(
             recipient=request.user, kind="player"
         ).aggregate(total=Sum('amount'))['total'] or 0

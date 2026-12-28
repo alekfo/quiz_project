@@ -389,7 +389,7 @@ def get_exit_rating_context(user, *, session_ids: list[int]) -> dict:
 def get_notifications(user) -> QuerySet[Notification]:
     """Возвращает уведомления получателя с данными достижений."""
     return (
-        Notification.objects.filter(recipient=user)
+        Notification.objects.delivered_to(user)
         .select_related("award__author", "award__series_identity__series")
         .order_by("-created_at", "-pk")
     )

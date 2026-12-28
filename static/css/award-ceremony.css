@@ -1,0 +1,95 @@
+body:has(#ceremony[open]) { overflow: hidden; }
+#ceremony {
+    --tone: #ffd78b;
+    --side: min(248px, 52vw, 36dvh);
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: white;
+    overflow: clip;
+    text-align: center;
+}
+#ceremony::backdrop { background: transparent; }
+#ceremony[open] { display: grid; place-items: center; }
+.veil {
+    position: absolute;
+    inset: 0;
+    backdrop-filter: blur(12px);
+    background: radial-gradient(ellipse at 50% 42%, #251e46dc, #09081af5 80%);
+}
+.scene { position: relative; width: min(94%, 640px); }
+.scene h2, .scene h3, .scene p { color: inherit; margin: 0; }
+.scene h2 { font-size: clamp(14px, 2.4vw, 18px); text-transform: uppercase; letter-spacing: .16em; color: var(--tone); }
+#progress { font-size: 14px; color: #d3cbf2; margin-bottom: 12px; }
+#progress:empty { display: none; }
+.scene h3 { font-size: clamp(24px, 4vw, 38px); line-height: 1.15; letter-spacing: -.035em; }
+#description { overflow-wrap: anywhere; color: #e4dff4; font-size: clamp(16px, 2vw, 19px); margin: 12px auto 0; max-width: 430px; text-wrap: balance; }
+.stage { position: relative; width: var(--side); height: var(--side); margin: min(5dvh, 42px) auto; }
+#flight, #sparks, .halo, .rays { position: absolute; inset: 0; pointer-events: none; }
+#flight .achievement-badge {
+    --achievement-width: var(--side);
+    --achievement-height: var(--side);
+    filter: drop-shadow(0 12px 12px #08051c80);
+}
+#flight .achievement-level { filter: drop-shadow(0 2px 3px #160807); }
+.halo {
+    inset: -55%;
+    background: radial-gradient(closest-side, var(--tone), transparent 78%);
+    opacity: .46;
+}
+.rays {
+    background: repeating-conic-gradient(var(--tone) 0deg, transparent 6deg 15deg);
+    mask-image: radial-gradient(closest-side, transparent 24%, black 47%, transparent 100%);
+}
+#sparks i { position: absolute; left: 50%; top: 50%; color: var(--tone); text-shadow: 0 0 9px currentColor; }
+.caption { position: relative; z-index: 1; }
+.scene .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: min(5dvh, 42px); }
+.scene button {
+    background: #ffffff10;
+    border: 1px solid #ffffff55;
+    color: white;
+    border-radius: 30px;
+    min-height: 44px;
+    padding: 8px 18px;
+    font: inherit;
+    cursor: pointer;
+}
+.scene button:hover { background: #ffffff25; }
+.scene button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.header-notifications .arrival {
+    position: absolute;
+    top: 85%;
+    left: 0;
+    font-size: 21px;
+    font-weight: 850;
+    color: var(--color-accent);
+    pointer-events: none;
+}
+@media (max-width: 760px) {
+    .scene button { font-size: 14px; padding-inline: 12px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .scene { display: grid; grid-template-columns: 38% 1fr; align-items: center; gap: 12px; }
+    .stage { grid-area: 1 / 1 / 4 / 2; }
+    .scene .actions { margin: 0; }
+    .scene h3 { font-size: 21px; }
+    .scene button { font-size: 14px; padding-inline: 10px; }
+}
+
+
+#ceremony .scene { isolation: isolate; }
+#ceremony .stage { z-index: 0; }
+#ceremony .actions { position: relative; }
+#ceremony #description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-height: 580px) {
+    #ceremony { --side: min(42vw, 29dvh); }
+    #ceremony .stage { margin-block: 12px; }
+    #ceremony .actions { margin-top: 12px; }
+}

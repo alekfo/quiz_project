@@ -465,9 +465,15 @@ class AchievementAward(models.Model):
         ]
 
 
+class NotificationQuerySet(models.QuerySet):
+    def delivered_to(self, user):
+        return self.filter(recipient=user, delivered_at__isnull=False)
+
+
 class Notification(models.Model):
     """Хранит уведомление о достижении и время его прочтения."""
 
+    objects = NotificationQuerySet.as_manager()
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -476,11 +482,19 @@ class Notification(models.Model):
     award = models.OneToOneField(AchievementAward, on_delete=models.PROTECT)
     created_at = models.DateTimeField()
     read_at = models.DateTimeField(null=True)
+    delivered_at = models.DateTimeField(null=True)
+    claim_id = models.UUIDField(null=True)
+    claim_until = models.DateTimeField(null=True)
 
     class Meta:
         indexes = [
             models.Index(
                 fields=["recipient", "read_at", "created_at"],
                 name="stats_notif_rec_read_idx",
+            ),
+            models.Index(
+                fields=["recipient", "created_at", "id"],
+                condition=models.Q(delivered_at__isnull=True),
+                name="stats_pending_awards_idx",
             ),
         ]

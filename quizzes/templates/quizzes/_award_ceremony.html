@@ -1,0 +1,20 @@
+<dialog id="ceremony" aria-labelledby="headline" aria-describedby="title description"
+        data-queue="{{ award_queue }}" data-claim-url="{% url 'quiz_statistics:award_claim' %}">
+    {% csrf_token %}
+    <div class="veil"></div>
+    <div class="scene">
+        <div class="caption"><div id="progress"></div><h2 id="headline">Новое достижение</h2></div>
+        <div class="stage">
+            <div class="halo" aria-hidden="true"><div class="rays"></div></div>
+            <div id="sparks" aria-hidden="true"></div>
+            <div id="flight"><div class="achievement-trigger">
+                <span class="achievement-badge"><span class="achievement-face"><span class="achievement-level"></span></span></span>
+            </div></div>
+        </div>
+        <div class="caption" aria-live="polite"><h3 id="title"></h3><p id="description"></p></div>
+        <div class="actions">
+            <button id="skip" autofocus>Пропустить</button>
+            <button id="skip-all">Пропустить все</button>
+        </div>
+    </div>
+</dialog>

@@ -73,7 +73,6 @@
     --avatar-lg: 96px;
     --achievement-width: 74px;
     --achievement-height: 82px;
-    --achievement-icon-size: 36px;
 
 
     --transition-fast: 0.15s ease;
@@ -1504,75 +1503,145 @@ a.tab {
 }
 
 .achievement-trigger .achievement-badge {
-    --achievement-color: var(--color-accent);
-    --achievement-intensity: 15%;
-
+    --sheet: url("../img/awards-glass.png");
+    --sheet-width: 1620;
+    --sheet-height: 971;
     position: relative;
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: var(--space-1);
+    display: inline-block;
+    vertical-align: middle;
     width: var(--achievement-width);
     height: var(--achievement-height);
-    color: var(--color-text);
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-}
-
-.achievement-trigger .achievement-badge[data-kind="author_audience"] {
-    --achievement-color: var(--color-info);
-}
-
-.achievement-trigger .achievement-badge[data-kind="series_audience"] {
-    --achievement-color: var(--color-success);
 }
 
 .achievement-trigger .achievement-badge[data-kind="author_popular_series"] {
-    --achievement-color: var(--color-warning);
+    --sheet: url("../img/awards-cards.png");
+    --sheet-width: 2172;
+    --sheet-height: 724;
 }
 
-.achievement-trigger .achievement-badge[data-tier="2"] {
-    --achievement-intensity: 24%;
+/* Координаты кадра, размер и оптический центр цифр в пикселях исходного листа. */
+.achievement-badge[data-kind="series_audience"][data-level="1"] {
+    --x: 32; --y: 24; --size: 290; --cx: 177; --cy: 182;
+}
+.achievement-badge[data-kind="series_audience"][data-level="5"] {
+    --x: 335; --y: 24; --size: 290; --cx: 479; --cy: 181;
+}
+.achievement-badge[data-kind="series_audience"]:is([data-level="10"], [data-level="25"]) {
+    --x: 654; --y: 20; --size: 310; --cx: 808; --cy: 178;
+}
+.achievement-badge[data-kind="series_audience"][data-level="50"] {
+    --x: 974; --y: 12; --size: 322; --cx: 1131; --cy: 177;
+}
+.achievement-badge[data-kind="series_audience"]:is([data-level="100"], [data-level="500"], [data-level="1000"]) {
+    --x: 1284; --y: 14; --size: 328; --cx: 1447; --cy: 173;
 }
 
-.achievement-trigger .achievement-badge[data-tier="3"] {
-    --achievement-intensity: 37%;
+.achievement-badge[data-kind="author_audience"][data-level="1"] {
+    --x: 34; --y: 335; --size: 270; --cx: 169; --cy: 500;
+}
+.achievement-badge[data-kind="author_audience"][data-level="5"] {
+    --x: 334; --y: 330; --size: 286; --cx: 476; --cy: 498;
+}
+.achievement-badge[data-kind="author_audience"]:is([data-level="10"], [data-level="25"]) {
+    --x: 656; --y: 326; --size: 298; --cx: 805; --cy: 495;
+}
+.achievement-badge[data-kind="author_audience"][data-level="50"] {
+    --x: 971; --y: 318; --size: 318; --cx: 1130; --cy: 490;
+}
+.achievement-badge[data-kind="author_audience"]:is([data-level="100"], [data-level="500"], [data-level="1000"]) {
+    --x: 1289; --y: 306; --size: 330; --cx: 1451; --cy: 487;
 }
 
-.achievement-shield {
+.achievement-badge[data-kind="player_completed_series"][data-level="1"] {
+    --x: 16; --y: 644; --size: 296; --cx: 163; --cy: 736;
+}
+.achievement-badge[data-kind="player_completed_series"][data-level="5"] {
+    --x: 332; --y: 643; --size: 298; --cx: 480; --cy: 734;
+}
+.achievement-badge[data-kind="player_completed_series"]:is([data-level="10"], [data-level="25"]) {
+    --x: 651; --y: 639; --size: 306; --cx: 803; --cy: 731;
+}
+.achievement-badge[data-kind="player_completed_series"][data-level="50"] {
+    --x: 963; --y: 631; --size: 316; --cx: 1122; --cy: 728;
+}
+.achievement-badge[data-kind="player_completed_series"][data-level="100"] {
+    --x: 1283; --y: 621; --size: 330; --cx: 1446; --cy: 725;
+}
+
+.achievement-badge[data-kind="author_popular_series"][data-level="1"] {
+    --x: 11; --y: 138; --size: 430; --cx: 226; --cy: 364;
+}
+.achievement-badge[data-kind="author_popular_series"][data-level="5"] {
+    --x: 443; --y: 138; --size: 430; --cx: 659; --cy: 364;
+}
+.achievement-badge[data-kind="author_popular_series"][data-level="10"] {
+    --x: 871; --y: 138; --size: 430; --cx: 1086; --cy: 364;
+}
+.achievement-badge[data-kind="author_popular_series"][data-level="25"] {
+    --x: 1301; --y: 138; --size: 430; --cx: 1516; --cy: 364;
+}
+.achievement-badge[data-kind="author_popular_series"][data-level="50"] {
+    --x: 1732; --y: 138; --size: 430; --cx: 1947; --cy: 364;
+}
+
+.achievement-face {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    fill: var(--color-surface);
-    stroke: var(--achievement-color);
-    stroke-width: 2;
+    margin: auto;
+    height: var(--achievement-width);
 }
 
-@supports (fill: color-mix(in srgb, black, white)) {
-    .achievement-shield {
-        fill: color-mix(in srgb, var(--achievement-color) var(--achievement-intensity), var(--color-surface));
-        stroke: color-mix(in srgb, var(--achievement-color) 55%, var(--color-border));
-    }
+.achievement-face::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--sheet);
+    background-repeat: no-repeat;
+    background-size: calc(100% * var(--sheet-width) / var(--size)) auto;
+    background-position: calc(100% * var(--x) / (var(--sheet-width) - var(--size)))
+                         calc(100% * var(--y) / (var(--sheet-height) - var(--size)));
 }
 
-.achievement-icon {
-    position: relative;
-    width: var(--achievement-icon-size);
-    height: var(--achievement-icon-size);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+[data-kind="series_audience"] .achievement-face::before {
+    clip-path: inset(0 0 5%);
+}
+
+[data-kind="author_audience"] .achievement-face::before {
+    clip-path: inset(6% 0);
 }
 
 .achievement-level {
-    position: relative;
-    color: var(--color-text-muted);
-    font-size: var(--font-sm);
+    position: absolute;
+    left: calc(100% * (var(--cx) - var(--x)) / var(--size));
+    top: calc(100% * (var(--cy) - var(--y)) / var(--size));
+    transform: translate(-50%, -50%);
+    font: 800 calc(var(--achievement-width) * .284) / 1 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-box: trim-both cap alphabetic;
+    color: #ffe4a0;
+    filter: drop-shadow(0 1px 1px #150b02);
 }
+
+@supports (background-clip: text) {
+    .achievement-level {
+        background: linear-gradient(#fff9dc 15%, #ffd584 50%, #eba94c 65%, #fff2bf);
+        background-clip: text;
+        color: transparent;
+    }
+}
+
+:is([data-level="100"], [data-level="500"]) .achievement-level {
+    font-size: calc(var(--achievement-width) * .216);
+}
+
+[data-level="1000"] .achievement-level {
+    font-size: calc(var(--achievement-width) * .176);
+}
+
+@media (forced-colors: active) {
+    .achievement-level { color: CanvasText; filter: none; }
+}
+
 
 .achievement-tooltip strong {
     display: block;
@@ -1596,9 +1665,6 @@ a.tab {
 .achievement-placement .achievement-badge {
     --achievement-width: var(--tap-size);
     --achievement-height: calc(var(--tap-size) + var(--space-1));
-    --achievement-icon-size: var(--space-5);
-
-    gap: 0;
 }
 
 .achievement-placement .achievement-tooltip {

@@ -24,6 +24,7 @@ from .media_quota import charge_media_upload
 from gameplay.services import is_room_player
 from multiplayer.models import Room
 from quickplay.state import active_host_room_id
+from quiz_statistics.delivery import pending_queue
 from social.services import get_like_context, get_save_context
 from quiz_statistics.selectors import (
     get_author_quiz_stats,
@@ -41,6 +42,7 @@ def menu(request: HttpRequest):
     """Главная страница с активными комнатами и витриной для гостей."""
     context = {}
     if request.user.is_authenticated:
+        context["award_queue"] = pending_queue(request.user)
         context["active_quick_room_id"] = active_host_room_id(request.user)
         context["rooms"] = Room.objects.filter(
             room_players__user=request.user,
