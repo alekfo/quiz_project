@@ -17,9 +17,10 @@ CONTENT_TYPES = {
 }
 
 
-def question_media_response(question):
+def question_media_response(question, *, fact=False):
     """Отдаёт вложение после проверки доступа вызывающей вьюхой."""
-    return question_media_response_by_name(question.media.name, storage=question.media.storage)
+    file = question.media_fact if fact else question.media
+    return question_media_response_by_name(file.name, storage=file.storage)
 
 
 def question_media_response_by_name(filename, *, storage=None):

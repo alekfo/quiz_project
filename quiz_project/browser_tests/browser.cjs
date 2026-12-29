@@ -99,7 +99,7 @@ async function run(scenario, test) {
             });
             return page;
         };
-        await test({open, step, pass, origin: info.origin, previewPath: info.previewPath, correctText: info.correctText});
+        await test({open, step, pass, origin: info.origin, editorPath: info.editorPath, previewPath: info.previewPath, correctText: info.correctText});
         assert.equal(result.errors.length, 0);
         result.ok = true;
     } catch (error) {

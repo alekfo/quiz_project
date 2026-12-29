@@ -736,6 +736,34 @@ class AnswerRulesTests(SoloTestCase):
             data["chosen_option_id"] = option.pk
         return (client or self.client).post(play_url(self.session), data)
 
+    def test_fact_media_requires_answer_and_works_without_text(self):
+        self.question.media_fact = "fact.mp4"
+        self.question.media_fact_kind = Question.MediaKind.VIDEO
+        self.question.fact = ""
+        self.question.save()
+        url = reverse("gameplay:session_fact_media", args=[self.session.pk, self.question.pk])
+        play = reverse("gameplay:play", args=[self.session.pk])
+        self.assertNotContains(self.client.get(play), url)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.answer.is_skipped = True
+        self.answer.save(update_fields=["is_skipped"])
+        self.assertContains(self.client.get(play), url)
+        self.question.fact = "Video explanation"
+        self.question.save(update_fields=["fact"])
+        response = self.client.get(play)
+        self.assertContains(response, url)
+        self.assertContains(response, "Video explanation")
+        outsider = Client()
+        outsider.force_login(make_user("fact-outsider"))
+        self.assertEqual(outsider.get(url).status_code, 403)
+        with override_settings(QUESTION_MEDIA_USE_NGINX=False), patch.object(
+            self.question.media_fact.storage, "open", return_value=BytesIO(b"fact"),
+        ):
+            self.assertEqual(b"".join(self.client.get(url).streaming_content), b"fact")
+        self.session.status = "completed"
+        self.session.save(update_fields=["status"])
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_question_media_requires_author_or_current_session_access(self):
         self.question.media = "synthetic.png"
         self.question.media_kind = Question.MediaKind.IMAGE

@@ -142,6 +142,9 @@
                                     {% if question.fact %}
                                         <p class="question-fact"><b>Факт:</b> {{ question.fact }}</p>
                                     {% endif %}
+                                    {% if question.media_fact %}
+                                        {% include "quizzes/_question_media_preview.html" with question_id=question.pk media_kind=question.media_fact_kind is_fact=True only %}
+                                    {% endif %}
                                 </li>
                             {% empty %}
                                 <li class="empty-state">В этом раунде пока нет вопросов.</li>

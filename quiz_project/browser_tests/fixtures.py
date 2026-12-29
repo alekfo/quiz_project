@@ -1,5 +1,10 @@
 """Данные сценариев создаются после подготовки тестовой БД."""
 
+from io import BytesIO
+
+from django.core.files.base import ContentFile
+from PIL import Image
+
 from quiz_project.testing import make_series, make_user
 
 
@@ -9,6 +14,15 @@ def make_quickplay():
     host.save(update_fields=["password"])
     series = make_series(host, title="Проверка Quickplay", rounds=1, questions=2)
     return host, series
+
+
+def add_fact_image(series):
+    question = series.rounds.get().questions.get(order=0)
+    image = BytesIO()
+    Image.new("RGB", (480, 240), "teal").save(image, format="PNG")
+    question.fact = ""
+    question.media_fact_kind = "image"
+    question.media_fact.save("fact.png", ContentFile(image.getvalue()))
 
 
 def make_awards(host):

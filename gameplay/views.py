@@ -681,7 +681,7 @@ def play(request: HttpRequest, pk: int):
 
 @login_required
 @require_safe
-def session_question_media(request, pk, question_pk):
+def session_question_media(request, pk, question_pk, *, fact=False):
     """Отдаёт медиа текущего вопроса игроку или ведущему активной сессии."""
     session = get_object_or_404(
         GameSession.objects.select_related("room", "current_question"),
@@ -689,10 +689,14 @@ def session_question_media(request, pk, question_pk):
         status="in_progress",
         current_question_id=question_pk,
     )
-    role, _ = get_role(session, request.user.pk)
+    role, participant = get_role(session, request.user.pk)
     if role == "undefined":
         raise PermissionDenied
-    return question_media_response(session.current_question)
+    if fact and role != "host_observer":
+        answer = GameAnswer.objects.filter(participant=participant, question_id=question_pk).first()
+        if not answer or not (answer.answered_at or answer.is_skipped):
+            raise PermissionDenied
+    return question_media_response(session.current_question, fact=fact)
 
 
 @login_required

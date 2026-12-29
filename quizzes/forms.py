@@ -14,6 +14,8 @@ class QuestionForm(forms.ModelForm):
     но в форме они будут
     """
     media = forms.FileField(label="Фото, аудио или видео", required=False, widget=forms.FileInput)
+    media_fact = forms.FileField(label="Фото, аудио или видео к факту", required=False, widget=forms.FileInput)
+    remove_media_fact = forms.BooleanField(label="Удалить вложение факта", required=False)
     remove_media = forms.BooleanField(label="Удалить вложение", required=False)
 
     option_1 = forms.CharField(label="Вариант ответа №1", max_length=255)
@@ -42,36 +44,39 @@ class QuestionForm(forms.ModelForm):
         self.has_saved_media = self.instance.pk is not None and bool(self.instance.media)
         self.saved_media_kind = self.instance.media_kind if self.has_saved_media else ""
 
-    def clean_media(self):
-        """Проверяет, что для вопроса отправлен максимум один файл."""
-        get_files = getattr(self.files, "getlist", None)
-        if get_files is not None and len(get_files(self.add_prefix("media"))) > 1:
-            raise forms.ValidationError("К вопросу можно прикрепить только один файл.")
-        return self.cleaned_data["media"]
+        self.saved_fact_kind = self.instance.media_fact_kind if self.instance.media_fact else ""
 
     def clean(self):
-        """Проверяет новое вложение и обновляет файл и метаданные вопроса."""
-        cleaned_data = super().clean()
-        upload = cleaned_data.get("media")
-        remove_media = cleaned_data.get("remove_media")
+        data = super().clean()
+        for field in ("media", "media_fact"):
+            self._clean_attachment(data, field)
+        return data
 
-        if upload and remove_media:
-            self.add_error("media", "Выберите замену или удаление вложения.")
-        elif upload:
+    def _clean_attachment(self, data, field):
+        get_files = getattr(self.files, "getlist", None)
+        if get_files and len(get_files(self.add_prefix(field))) > 1:
+            self.add_error(field, "К вопросу можно прикрепить только один файл." if field == "media"
+                           else "К факту можно прикрепить только один файл.")
+            return
+        upload = data.get(field)
+        remove = data.get("remove_" + field)
+        if upload and remove:
+            self.add_error(field, "Выберите замену или удаление вложения.")
+            return
+        if upload:
             try:
-                prepared_upload, kind, duration_ms = validate_question_media(upload)
+                file, kind, duration = validate_question_media(upload)
             except forms.ValidationError as exc:
-                self.add_error("media", exc)
-            else:
-                self.instance.media = prepared_upload
-                self.instance.media_kind = kind
-                self.instance.media_duration_ms = duration_ms
-        elif remove_media:
-            self.instance.media = ""
-            self.instance.media_kind = ""
-            self.instance.media_duration_ms = None
-
-        return cleaned_data
+                self.add_error(field, exc)
+                return
+        elif remove:
+            file, kind, duration = "", "", None
+        else:
+            return
+        setattr(self.instance, field, file)
+        setattr(self.instance, field + "_kind", kind)
+        if field == "media":
+            self.instance.media_duration_ms = duration
 
 
 class BaseQuestionFormSet(forms.BaseInlineFormSet):

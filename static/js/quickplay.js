@@ -586,7 +586,7 @@
             const answers = element('div', undefined, 'quickplay-question-answers');
             paintOptions(answers);
             paintTimer(answers);
-            if (question.fact) answers.append(element('p', question.fact));
+            appendFact(answers, question);
             const layout = element('div', undefined, 'quickplay-question-layout');
             layout.append(answers);
             if (phase === 'question_open' || phase === 'question_verdict') {
@@ -655,6 +655,30 @@
         stage.append(form);
     }
 
+    function appendFact(parent, data) {
+        if (!data.fact && !data.media_fact_url) return;
+        const fact = element('aside', undefined, 'play-fact');
+        fact.append(element('h3', 'Любопытный факт', 'play-fact-title'));
+        if (data.fact) fact.append(element('p', data.fact));
+        if (data.media_fact_url) {
+            const preview = element('div', undefined, 'question-media-preview');
+            const kind = data.media_fact_kind;
+            const file = element(kind === 'image' ? 'img' : kind === 'audio' ? 'audio' : 'video');
+            if (kind === 'image') {
+                file.alt = 'Фото к факту';
+            } else {
+                file.controls = true;
+                file.playsInline = true;
+                file.preload = 'metadata';
+                file.setAttribute('aria-label', kind === 'audio' ? 'Аудио к факту' : 'Видео к факту');
+            }
+            file.src = data.media_fact_url;
+            preview.append(file);
+            fact.append(preview);
+        }
+        parent.append(fact);
+    }
+
     function paintVerdict() {
         const verdict = state.verdict;
         const result = verdict.is_skipped ? 'is-timeout' : verdict.is_correct ? 'is-correct' : 'is-wrong';
@@ -666,11 +690,7 @@
         title.append(element('span', `+${verdict.points_awarded}`, 'verdict-points'));
         panel.append(icon, title);
         stage.append(panel);
-        if (verdict.fact) {
-            const fact = element('aside', undefined, 'play-fact');
-            fact.append(element('h3', 'Любопытный факт', 'play-fact-title'), element('p', verdict.fact));
-            stage.append(fact);
-        }
+        appendFact(stage, verdict);
         if (!verdict.is_skipped && pendingAnswerQuestion === state.question.id) {
             pendingAnswerQuestion = null;
             root.classList.add('is-revealed', verdict.is_correct ? 'is-flash-correct' : 'is-flash-wrong');
@@ -847,7 +867,17 @@
                 scoreValue.textContent = payload.score;
             }
         }
+        // При общем вердикте не прерываем уже запущенное видео личного ответа.
+        const keepFact = screen === 'player' && payload.verdict?.media_fact_url &&
+            state?.question?.id === payload.question?.id &&
+            JSON.stringify(state.verdict) === JSON.stringify(payload.verdict) &&
+            stage.querySelector('.play-fact');
         state = payload;
+        if (keepFact) {
+            root.dataset.phase = state.phase;
+            status.textContent = phases[state.phase];
+            return;
+        }
         render();
     }
 

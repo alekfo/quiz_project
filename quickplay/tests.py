@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.http import HttpResponse
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -31,6 +32,51 @@ class AnswerNotificationTests(BaseTestCase):
         self.room.answers_opened_at = timezone.now()
         self.room.save(update_fields=['answers_opened_at'])
         self.question = current_snapshot_question(self.room)
+
+    def test_old_snapshot_keeps_text_only_fact(self):
+        from .state import player_state
+
+        self.question.pop('media_fact_name', None)
+        self.question.pop('media_fact_kind', None)
+        self.question['fact'] = 'Text only'
+        self.room.save(update_fields=['snapshot'])
+        self.answer(self.players[0])
+        self.players[0].refresh_from_db()
+        verdict = player_state(self.players[0])['verdict']
+        self.assertEqual(verdict['fact'], 'Text only')
+        self.assertNotIn('media_fact_url', verdict)
+
+    def test_fact_access_follows_personal_and_host_verdict(self):
+        from .state import host_state, player_state
+
+        self.question.update(media_fact_name='fact.mp4', media_fact_kind='video', fact='')
+        self.room.save(update_fields=['snapshot'])
+        player = self.players[0]
+        token = self.room.invite_token
+        session = self.client.session
+        session[f'quickplay_player_{token}'] = {'player_id': player.pk, 'access_version': player.access_version}
+        session.save()
+        url = reverse('quickplay:player_fact_media', args=[token, self.question['id']])
+        host = Client()
+        host.force_login(self.room.host)
+        host_url = reverse('quickplay:host_fact_media', args=[self.room.pk, self.question['id']])
+        self.assertNotIn('media_fact_url', host_state(self.room)['question'])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(host.get(host_url).status_code, 404)
+        for _ in range(2):
+            response = self.client.post(reverse('quickplay:answer', args=[token, self.question['id']]), {
+                'option_id': self.question['options'][0]['id'],
+            })
+            self.assertEqual(response.json()['media_fact_url'], url)
+        player.refresh_from_db()
+        self.assertEqual(player_state(player)['verdict']['media_fact_url'], url)
+        self.assertEqual(Client().get(url).status_code, 404)
+        with patch('quickplay.views.question_media_response_by_name', return_value=HttpResponse(b'fact')):
+            self.assertEqual(self.client.get(url).content, b'fact')
+            self.answer(self.players[1])
+            self.room.refresh_from_db()
+            self.assertEqual(host_state(self.room)['question']['media_fact_url'], host_url)
+            self.assertEqual(host.get(host_url).content, b'fact')
 
     def answer(self, player):
         return submit_answer(

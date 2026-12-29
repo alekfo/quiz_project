@@ -243,6 +243,12 @@ class Question(models.Model):
         blank=True,
     )
     media_kind = models.CharField(max_length=5, choices=MediaKind, blank=True)
+    media_fact = models.FileField(
+        storage=QuestionMediaStorage,
+        upload_to=question_media_upload_to,
+        blank=True,
+    )
+    media_fact_kind = models.CharField(max_length=5, choices=MediaKind, blank=True)
     media_duration_ms = models.PositiveIntegerField(null=True, blank=True)
 
     def __str__(self):

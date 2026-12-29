@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'compact_page.html' %}
 {% load static %}
 
 {# Один шаблон на три сценария: изменение раунда (есть object), новый раунд в квизе (series_id в URL), новый квиз #}
@@ -6,7 +6,7 @@
     {% if object %}Изменить раунд{% elif view.kwargs.series_id %}Новый раунд{% else %}Новый квиз{% endif %} — QuizCrowd
 {% endblock %}
 
-{% block body %}
+{% block compact_body %}
     {% if object %}
         {% url 'quizzes:quizzes_details' pk=object.series_id as back_url %}
     {% elif view.kwargs.series_id %}

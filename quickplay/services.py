@@ -461,7 +461,7 @@ def submit_answer(*, invite_token, session_binding, question_id, option_id):
         if previous_answer is None:
             return None, ''
     if previous_answer is not None:
-        return previous_answer, question['fact']
+        return previous_answer, question
     if room.phase != QuickRoom.Phase.QUESTION_OPEN or now < room.answers_opened_at:
         raise RoomPhaseConflict
 
@@ -490,7 +490,7 @@ def submit_answer(*, invite_token, session_binding, question_id, option_id):
         notify_room(room.pk)
     else:
         notify_host(room.pk)
-    return answer, question['fact']
+    return answer, question
 
 
 @transaction.atomic

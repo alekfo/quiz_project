@@ -1,6 +1,7 @@
 from datetime import timedelta
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -728,6 +729,47 @@ class RoundUpdateViewTests(BaseTestCase):
             self.assertTrue(question.media.name.endswith(".webp"))
             with question.media.open("rb") as saved_image:
                 self.assertEqual(saved_image.read(), image_bytes)
+
+    def test_fact_and_question_uploads_are_independent(self):
+        question = self.round.questions.first()
+        image = BytesIO()
+        Image.new("RGB", (4, 4)).save(image, format="PNG")
+        with TemporaryDirectory() as root, override_settings(QUESTION_MEDIA_ROOT=root):
+            with patch("quizzes.views.charge_media_upload", return_value=False) as charge:
+                response = self.client.post(self.url, {
+                    **round_data(), **self.existing_questions_data(
+                        media=SimpleUploadedFile("prompt.png", image.getvalue()),
+                        media_fact=SimpleUploadedFile("fact.png", image.getvalue()),
+                    ),
+                })
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(charge.call_args.args[1], 2 * len(image.getvalue()))
+            question.refresh_from_db()
+            self.assertEqual(question.media_fact_kind, "image")
+            original = question.media.name
+            fact = question.media_fact.name
+            self.assertNotEqual(original, fact)
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, {
+                    **round_data(), **self.existing_questions_data(
+                        media_fact=SimpleUploadedFile("second.png", image.getvalue()),
+                    ),
+                })
+            self.assertEqual(response.status_code, 302)
+            question.refresh_from_db()
+            self.assertFalse(question.media.storage.exists(fact))
+            self.assertEqual(question.media.name, original)
+            fact = question.media_fact.name
+            self.assertContains(self.client.get(self.url), reverse("quizzes:author_fact_media", args=[question.pk]))
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, {
+                    **round_data(), **self.existing_questions_data(remove_media_fact="on"),
+                })
+            self.assertEqual(response.status_code, 302)
+            question.refresh_from_db()
+            self.assertFalse(question.media_fact)
+            self.assertFalse(question.media.storage.exists(fact))
+            self.assertTrue(question.media.storage.exists(original))
 
     def test_replace_and_remove_question_media(self):
         question = self.round.questions.first()

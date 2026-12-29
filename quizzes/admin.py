@@ -135,6 +135,7 @@ class CategoryAdmin(admin.ModelAdmin):
 
 class QuestionInline(admin.TabularInline):
     model = Question
+    exclude = ("media_fact", "media_fact_kind")
 
 class AnswerInline(admin.TabularInline):
     model = AnswerOption
@@ -178,6 +179,7 @@ class QuestionAdmin(RoundContentDeleteMixin, admin.ModelAdmin):
     list_display = "pk", "quiz", "text", "order", "fact"
     ordering = ("-pk",)
     form = QuestionAdminForm
+    exclude = ("media_fact", "media_fact_kind")
 
     def get_queryset(self, request):
         return  Question.objects.select_related("quiz").prefetch_related("options")

@@ -135,9 +135,10 @@ def serve(root, run_id, *, awards=False):
     from django.urls import reverse
 
     from quiz_project.asgi import application
-    from .fixtures import make_quickplay
+    from .fixtures import add_fact_image, make_quickplay
 
     host, series = make_quickplay()
+    add_fact_image(series)
     if awards:
         from .fixtures import make_awards
         make_awards(host)
@@ -159,6 +160,7 @@ def serve(root, run_id, *, awards=False):
         endpoint.origin = f"http://{address}:{port}"
         manifest = {
             "origin": endpoint.origin, "runId": run_id, "stopToken": stop_token,
+            "editorPath": reverse("quizzes:round_update", args=[question.quiz_id]),
             "previewPath": reverse("quizzes:quizzes_preview", args=[series.pk]),
             "correctText": correct_text,
             "sessionCookie": {"name": cookie, "value": client.cookies[cookie].value},

@@ -28,6 +28,8 @@ def build_snapshot(series):
                     'id': question.pk,
                     'text': question.text,
                     'fact': question.fact,
+                    'media_fact_name': question.media_fact.name or '',
+                    'media_fact_kind': question.media_fact_kind,
                     'media_name': question.media.name or '',
                     'media_kind': question.media_kind,
                     'media_duration_ms': question.media_duration_ms,

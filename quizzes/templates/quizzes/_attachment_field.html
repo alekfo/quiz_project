@@ -1,0 +1,18 @@
+{% if saved_kind %}
+    {% include "quizzes/_question_media_preview.html" with question_id=question_form.instance.pk media_kind=saved_kind is_fact=is_fact only %}
+    {% include "_form_field.html" with field=upload field_label=replace_label %}
+    <p class="helptext">Новый файл заменит текущее вложение при сохранении.</p>
+    {% include "_form_field.html" with field=remove %}
+{% else %}
+    {% include "_form_field.html" with field=upload %}
+{% endif %}
+{% if upload.data %}
+    <div class="formset-errors" role="alert">
+        Файл «{{ upload.data.name }}» не сохранён. Выберите его повторно перед сохранением.
+    </div>
+{% endif %}
+<p class="helptext">
+    Один файл на {% if is_fact %}факт{% else %}вопрос{% endif %}. JPEG, PNG, WebP или HEIC/HEIF до 5 МБ, MP3 до 5 МБ.
+    MP4 или MOV (H.264 или HEVC, звук AAC) до 30 МБ.
+    Аудио и видео до 30 секунд.
+</p>

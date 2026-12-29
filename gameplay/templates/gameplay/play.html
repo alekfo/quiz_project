@@ -156,11 +156,17 @@
         {% endif %}
 
         {# факт - после ответа как подсказка; ведущему - сразу, чтобы мог прочитать вслух #}
-        {% if current_question.fact and already_answered or current_question.fact and role == "host_observer" %}
+        {% if already_answered or role == "host_observer" %}
+        {% if current_question.fact or current_question.media_fact %}
             <section class="play-fact">
                 <h2 class="play-fact-title">Любопытный факт</h2>
-                <p>{{ current_question.fact }}</p>
+                {% if current_question.fact %}<p>{{ current_question.fact }}</p>{% endif %}
+                {% if current_question.media_fact %}
+                    {% url 'gameplay:session_fact_media' current_session.pk current_question.pk as fact_url %}
+                    {% include "quizzes/_question_media_preview.html" with media_url=fact_url media_kind=current_question.media_fact_kind is_fact=True only %}
+                {% endif %}
             </section>
+        {% endif %}
         {% endif %}
 
         </div>

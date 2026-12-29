@@ -59,7 +59,22 @@ async function join(open, url, nickname, dark) {
     return {page, trace};
 }
 
-run('quickplay', async ({open, step, pass, origin, previewPath, correctText}) => {
+run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, correctText}) => {
+    step('fact-editor');
+    for (const width of [390, 1280]) {
+        const editor = await open({width, height: 844, dark: width === 390, host: true});
+        await editor.goto(new URL(editorPath, origin).href);
+        await editor.waitForFunction(() => document.querySelector('.question-media-preview img')?.naturalWidth === 480);
+        await editor.locator('#add-question-btn').click();
+        const card = editor.locator('#question-list .question-form').last();
+        assert.equal(await card.locator('input[type=file]').count(), 2);
+        const upload = card.locator('input[name$="-media_fact"]');
+        await upload.setInputFiles({name: 'camera.mov', mimeType: 'video/quicktime', buffer: Buffer.from('selection')});
+        assert.equal(await upload.evaluate(input => input.files[0].name), 'camera.mov');
+        assert(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    pass();
+
     step('host-room');
     const host = await open({width: 1280, height: 800, host: true});
     const trace = observe(host);
@@ -125,6 +140,7 @@ run('quickplay', async ({open, step, pass, origin, previewPath, correctText}) =>
     assert(verdict.is_correct && verdict.points_awarded > 0);
     assert.equal(verdict.score, verdict.points_awarded);
     await visible(one.page.locator('.verdict.is-correct'));
+    await one.page.waitForFunction(() => document.querySelector('.play-fact img')?.naturalWidth === 480);
     assert.equal(await one.page.locator('#quickplay-score').textContent(), String(verdict.score));
     pass();
 
@@ -134,6 +150,7 @@ run('quickplay', async ({open, step, pass, origin, previewPath, correctText}) =>
     await until(() => one.trace.states.some(s => s.connection > before &&
         s.verdict?.option_id === verdict.option_id && s.verdict.is_correct && s.score === verdict.score));
     await visible(one.page.locator('.verdict.is-correct'));
+    await one.page.waitForFunction(() => document.querySelector('.play-fact img')?.naturalWidth === 480);
     pass();
 
     step('private-state');
@@ -146,7 +163,7 @@ run('quickplay', async ({open, step, pass, origin, previewPath, correctText}) =>
         assert.equal(s.score, 0);
         assert(!s.verdict && !s.players && !s.question?.correct_option_id);
     }
-    assert.equal(await two.page.locator('.verdict').count(), 0);
+    assert.equal(await two.page.locator('.verdict, .play-fact').count(), 0);
     await visible(button(two.page, 'Ответить'));
     for (const record of [trace, one.trace, two.trace]) assert(!record.invalid);
     pass();

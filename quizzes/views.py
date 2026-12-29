@@ -246,9 +246,10 @@ class QuizListView(LoginRequiredMixin, ListView):
 def _check_media_upload_quota(request, form, question_formset):
     """Считает новые файлы валидного формсета и добавляет ошибку при превышении квоты."""
     upload_bytes = sum(
-        question_form.cleaned_data["media"].size
+        question_form.cleaned_data[field].size
         for question_form in question_formset.forms
-        if question_form.cleaned_data.get("media") and not question_form.cleaned_data.get("DELETE")
+        for field in ("media", "media_fact")
+        if question_form.cleaned_data.get(field) and not question_form.cleaned_data.get("DELETE")
     )
     user = request.user
     try:
@@ -569,10 +570,10 @@ class QuizSeriesUpdateView(LoginRequiredMixin, UpdateView):
 
 @login_required
 @require_safe
-def author_question_media(request, pk):
+def author_question_media(request, pk, *, fact=False):
     """Отдаёт вложение вопроса автору раунда для просмотра в редакторе."""
     question = get_object_or_404(Question, pk=pk, quiz__user=request.user)
-    return question_media_response(question)
+    return question_media_response(question, fact=fact)
 
 
 class RoundUpdateView(LoginRequiredMixin, UpdateView):
@@ -648,7 +649,13 @@ class RoundUpdateView(LoginRequiredMixin, UpdateView):
                 return self.forms_invalid(form, question_formset)
             if question_form.cleaned_data.get("DELETE"):
                 question_form.instance.media = current.media.name
+                question_form.instance.media_fact = current.media_fact.name
                 continue
+            if question_form.cleaned_data.get("media_fact") or question_form.cleaned_data.get("remove_media_fact"):
+                schedule_media_cleanup(current.media_fact.name, using=locked_quiz._state.db)
+            else:
+                question_form.instance.media_fact = current.media_fact.name
+                question_form.instance.media_fact_kind = current.media_fact_kind
             if question_form.cleaned_data.get("media") or question_form.cleaned_data.get("remove_media"):
                 schedule_media_cleanup(current.media.name, using=locked_quiz._state.db)
             else:
