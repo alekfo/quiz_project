@@ -3388,6 +3388,30 @@ html:not(.js) #add-question-btn {
     border-radius: var(--radius-md);
 }
 
+.play-fact .question-media-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    margin-bottom: 0;
+}
+
+.play-fact .question-media-preview :is(img, video, audio) {
+    width: min(100%, 42rem);
+    min-width: 0;
+    max-height: min(55vh, 32rem);
+    border-radius: var(--radius-md);
+}
+
+.play-media [data-media-play] {
+    justify-self: center;
+    width: min(100%, 24rem);
+}
+
+.play-media [data-media-message] {
+    justify-self: center;
+    text-align: center;
+}
+
 .play-fact-title {
     margin: 0 0 var(--space-2);
     font-size: var(--font-md);

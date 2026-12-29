@@ -24,7 +24,10 @@
                     {% elif question_media.kind == "audio" %}Сейчас прозвучит аудио. Включите звук.
                     {% else %}Сейчас начнётся видео. Включите звук.{% endif %}
                 </p>
-                <button type="button" class="btn" data-media-play hidden>Воспроизвести</button>
+                <button type="button" class="btn btn-primary btn-lg" data-media-play hidden>
+                    <span aria-hidden="true">▶</span> Воспроизвести
+                    <span data-media-countdown aria-hidden="true"></span>
+                </button>
                 <noscript><p class="quiz-preview-note">Для вопросов с медиа включите JavaScript.</p></noscript>
                 {% csrf_token %}
             {% endif %}

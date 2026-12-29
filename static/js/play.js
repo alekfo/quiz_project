@@ -55,6 +55,9 @@
         var clockOffset = Date.parse(block.dataset.serverNow) - performance.now();
         var refreshId;
         var warningId;
+        var promptId;
+        var countdownId;
+        var attempt = 0;
         var stopped = false;
         var starting = false;
         var started = block.dataset.mediaPhase === 'playing';
@@ -92,27 +95,53 @@
             }
         }
 
+        function hidePrompt() {
+            clearTimeout(promptId);
+            clearInterval(countdownId);
+            button.hidden = true;
+        }
+
+        function showPrompt() {
+            if (stopped || player.error) return;
+            starting = false;
+            message.textContent = started
+                ? 'Нажмите «Воспроизвести», чтобы продолжить.'
+                : 'Нажмите «Воспроизвести», иначе вопрос будет пропущен.';
+            var countdown = button.querySelector('[data-media-countdown]');
+            function updateCountdown() {
+                var deadline = started ? block.dataset.answerOpensAt : block.dataset.loadDeadline;
+                countdown.textContent = ' · ' + Math.max(0, Math.ceil((Date.parse(deadline) - serverNow()) / 1000)) + ' с';
+            }
+            updateCountdown();
+            clearInterval(countdownId);
+            countdownId = setInterval(updateCountdown, 250);
+            button.hidden = false;
+        }
+
         async function playClip() {
             if (starting || stopped) {
                 return;
             }
             starting = true;
-            button.hidden = true;
+            var currentAttempt = ++attempt;
+            hidePrompt();
+            // На телефоне play() может долго оставаться без ответа.
+            promptId = setTimeout(showPrompt, 1000);
             try {
                 if (started) {
                     player.currentTime = Math.max(0, (serverNow() - Date.parse(block.dataset.startedAt)) / 1000);
                 }
                 await player.play();
             } catch (error) {
-                if (!stopped) {
-                    starting = false;
-                    if (!player.error) {
-                        button.hidden = false;
-                        message.textContent = 'Нажмите «Воспроизвести», чтобы продолжить.';
-                    }
+                if (currentAttempt === attempt && !stopped) {
+                    clearTimeout(promptId);
+                    showPrompt();
                 }
                 return;
             }
+            if (currentAttempt !== attempt) return;
+            hidePrompt();
+            starting = true;
             if (stopped) {
                 player.pause();
                 return;
@@ -133,6 +162,7 @@
 
         ui.stopMedia = function () {
             stopped = true;
+            hidePrompt();
             clearTimeout(refreshId);
             clearTimeout(warningId);
             if (player) {
@@ -170,7 +200,7 @@
             return;
         }
         player.addEventListener('error', function () {
-            button.hidden = true;
+            hidePrompt();
             message.textContent = 'Не удалось загрузить медиа.';
         });
         button.addEventListener('click', playClip);
