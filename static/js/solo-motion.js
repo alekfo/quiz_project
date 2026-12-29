@@ -49,6 +49,7 @@
         try {
             await window.QuizMotion.play(kind, {
                 from, signal, hold: true, round: event.submitter.dataset.round,
+                subject: document.getElementById('next-round-title')?.textContent,
                 title: from.querySelector('.quiz-preview-title').textContent.trim()
             });
         } catch (error) {

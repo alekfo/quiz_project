@@ -184,7 +184,7 @@
         try {
             await window.QuizMotion?.play(begin ? 'warp' : 'count', {
                 mount: root, hold: true, signal: current.controller.signal,
-                title: state.title || title.textContent, round: current.round + 1
+                title: state.title || title.textContent, round: current.round + 1, subject: state.round?.subject
             });
         } catch (error) {
             console.warn('Не удалось показать заставку', error);

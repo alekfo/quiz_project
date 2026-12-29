@@ -2,12 +2,12 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Max, OuterRef, QuerySet, Subquery, Sum
+from django.db.models import Count, Exists, Max, OuterRef, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 
 from gameplay.models import GameParticipant, SeriesRun
-from quizzes.models import QuizSeries
+from quizzes.models import Quiz, QuizSeries
 from social.models import QuizSeriesLike
 from .models import (
     AchievementAward,
@@ -194,6 +194,32 @@ def get_author_stats(user, *, now: datetime) -> dict:
         achievements=list(awards.select_related("series_identity").order_by("-awarded_at", "-pk")),
     )
     return stats
+
+
+def with_card_stats(series: QuerySet, viewer) -> QuerySet:
+    """Считает показатели карточки без перемножения строк лайков, раундов и попыток."""
+    likes = QuizSeriesLike.objects.filter(series_id=OuterRef("pk")).order_by()
+    rounds = Quiz.objects.filter(series_id=OuterRef("pk")).order_by()
+    levels = AchievementAward.objects.filter(
+        kind=AchievementAward.Kind.SERIES_AUDIENCE,
+        series_identity__series_id=OuterRef("pk"),
+    ).order_by("-threshold")
+
+    def count_by_series(rows):
+        counts = rows.values("series_id").annotate(total=Count("pk")).values("total")
+        return Coalesce(Subquery(counts), 0)
+
+    cards = series.annotate(
+        like_count=count_by_series(likes),
+        rounds_count=count_by_series(rounds),
+        popularity_level=Subquery(levels.values("threshold")[:1]),
+    )
+    if not viewer.is_authenticated:
+        return cards
+    completed = RoundParticipation.objects.filter(
+        player=viewer, status="completed", round_identity__quiz_id=OuterRef("pk"),
+    )
+    return cards.annotate(completed_rounds=count_by_series(rounds.filter(Exists(completed))))
 
 
 def get_series_card_stats(series_ids: list[int]) -> dict:

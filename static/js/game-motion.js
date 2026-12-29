@@ -26,10 +26,11 @@
             offset: [0, .2, .8, 1]}, 1650, 700);
     }
 
-    function countdown(part, animate, roundNumber, hold) {
+    function countdown(part, animate, roundNumber, subject, hold) {
         const closeMs = 600;
-        const titleMs = 1800;
-        const countAt = closeMs + titleMs;
+        const titleMs = subject ? 1250 : 1800;
+        const subjectMs = subject ? 1500 + Math.min(subject.length * 18, 900) : 0;
+        const countAt = closeMs + titleMs + subjectMs;
         const openAt = countAt + 3*980;
         const total = openAt + 250;
         if (hold) {
@@ -51,6 +52,14 @@
         animate(part('badge', 'РАУНД ' + roundNumber), {opacity: [0, 1, 1, 0],
             transform: ['scale(.88)', 'scale(1)', 'scale(1)', 'scale(1.06)'],
             offset: [0, .18, .83, 1]}, titleMs, closeMs, 'linear');
+        if (subject) {
+            animate(part('badge round-subject', subject), [
+                {opacity: 0, transform: 'translateY(.4em) scale(.96)'},
+                {opacity: 1, transform: 'none', offset: .18},
+                {opacity: 1, transform: 'none', offset: .84},
+                {opacity: 0, transform: 'translateY(-.22em) scale(1.03)'}
+            ], subjectMs, closeMs + titleMs);
+        }
         for (let i = 0; i < 3; i++) {
             animate(part('digit', 3-i), {transform: ['scale(.6)', 'scale(1)', 'scale(1.16)', 'scale(1.4)'],
                 opacity: [0, 1, 1, 0], offset: [0, .18, .72, 1]}, 960, countAt + i*980);
@@ -64,7 +73,7 @@
         animate(to, {transform: [turn(-angle), turn(0)]}, 540);
     }
 
-    async function play(kind, {from, to, stage, title, round, reverse, slow, signal,
+    async function play(kind, {from, to, stage, title, round, subject, reverse, slow, signal,
         mount = document.body, hold = false} = {}) {
         if (reduced.matches || !Element.prototype.animate || signal?.aborted) return;
         // Удерживать фон можно только при наличии сигнала для его снятия.
@@ -109,7 +118,7 @@
                     if (from && from !== to) animate(from, {transform: ['scale(1)', 'scale(.62)'], opacity: [1, 0]}, 420);
                     if (to) animate(to, {opacity: [0, 1], transform: ['scale(.84)', 'scale(1)']}, 410, 2090);
                 } else if (kind === 'count') {
-                    countdown(part, animate, round, hold);
+                    countdown(part, animate, round, subject?.trim(), hold);
                     if (from) animate(from, {opacity: [1, 0]}, 100, 830);
                 }
             }

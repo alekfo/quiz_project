@@ -15,6 +15,9 @@ from PIL import Image
 from ai_generator.models import GenerationRequest
 from gameplay.models import GameSession, SeriesRun
 from quiz_project.testing import BaseTestCase, make_category, make_round, make_series, make_user
+from quiz_statistics.models import AchievementAward, RoundParticipation
+from quiz_statistics.selectors import with_card_stats
+from quiz_statistics.services import get_round_identity
 from social.models import QuizSeriesLike, SavedQuizSeries
 
 from .media_validation import validate_question_media
@@ -253,6 +256,60 @@ class QuizCatalogTests(BaseTestCase):
         self.reader = make_user("reader")
         self.client.force_login(self.reader)
         self.url = reverse("quizzes:quizzes_list")
+
+    def record_round(self, quiz, number, *, mode="solo", status="completed", player=None):
+        return RoundParticipation.objects.create(
+            player=player or self.reader, round_identity=get_round_identity(quiz),
+            original_participant_id=number, original_session_id=number,
+            status=status, mode=mode, rating_mode="rated", questions_count=2,
+            started_at=timezone.now(), finished_at=timezone.now(),
+        )
+
+    def test_card_progress_counts_current_rounds_once_in_both_modes(self):
+        series = make_series(self.author, status="public", rounds=2)
+        first, second = series.rounds.order_by("round_order")
+        self.record_round(first, 1)
+        self.record_round(first, 2)
+        self.record_round(second, 3, status="abandoned")
+        self.record_round(second, 4, player=self.author)
+        self.assertContains(self.client.get(self.url), 'class="quiz-stamp is-partial"', count=1)
+        self.record_round(second, 5, mode="multiplayer")
+        self.assertContains(self.client.get(self.url), 'class="quiz-stamp"', count=1)
+        make_round(series, round_order=2)
+        first.delete()
+        card = with_card_stats(QuizSeries.objects.all(), self.reader).get(pk=series.pk)
+        self.assertEqual((card.completed_rounds, card.rounds_count), (1, 2))
+
+    def test_card_stats_are_one_query_and_keep_popularity_independent(self):
+        series = make_series(self.author, status="public", rounds=2)
+        empty = make_series(self.reader, rounds=0)
+        identity = self.record_round(series.rounds.first(), 1).round_identity
+        for threshold in (1, 5):
+            AchievementAward.objects.create(
+                series_identity=identity.series_identity, kind=AchievementAward.Kind.SERIES_AUDIENCE,
+                threshold=threshold, awarded_at=timezone.now(), notification_owner=self.author,
+            )
+        for user in (self.reader, self.author):
+            QuizSeriesLike.objects.create(series=series, user=user)
+        with self.assertNumQueries(1):
+            cards = {s.pk: s for s in with_card_stats(QuizSeries.objects.all(), self.reader)}
+        card = cards[series.pk]
+        self.assertEqual((card.like_count, card.rounds_count, card.completed_rounds, card.popularity_level),
+                         (2, 2, 1, 5))
+        self.assertEqual((cards[empty.pk].completed_rounds, cards[empty.pk].rounds_count), (0, 0))
+        guest_cards = with_card_stats(QuizSeries.objects.filter(status="public"), AnonymousUser())
+        self.assertNotIn("roundparticipation", str(guest_cards.query).lower())
+        self.assertEqual(guest_cards.get().popularity_level, 5)
+
+    def test_stamp_belongs_to_viewer_on_saved_and_profile_cards(self):
+        series = make_series(self.author, status="public")
+        SavedQuizSeries.objects.create(series=series, user=self.reader)
+        profile = reverse("users:user_detail", args=[self.author.pk])
+        self.record_round(series.rounds.get(), 1, player=self.author)
+        self.assertNotContains(self.client.get(profile), 'class="quiz-stamp')
+        self.record_round(series.rounds.get(), 2)
+        for url in (profile, self.url):
+            self.assertContains(self.client.get(url), 'class="quiz-stamp"', count=1)
 
     def test_popular_is_default_and_excludes_own_and_saved(self):
         shown = make_series(self.author, status="public")

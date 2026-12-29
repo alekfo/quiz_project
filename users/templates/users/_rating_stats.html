@@ -50,7 +50,7 @@
                     <li>
                         {% if award.kind == "series_audience" %}
                             {% with series_id=award.series_identity.series_id %}
-                                {% if series_id and series_id in series_card_stats or series_id and is_it_me %}
+                                {% if series_id and series_id in public_series_ids or series_id and is_it_me %}
                                     {% url 'quizzes:quizzes_preview' pk=series_id as quiz_url %}
                                     {% include "_achievement_badge.html" with badge_id=award.pk kind=award.kind threshold=award.threshold quiz_title=award.series_identity.title href=quiz_url only %}
                                 {% elif is_it_me %}

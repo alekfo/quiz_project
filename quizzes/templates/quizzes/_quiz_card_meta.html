@@ -4,4 +4,13 @@
         {% include "_like_icon.html" only %}
         <span><span class="visually-hidden">Лайков: </span>{{ series.like_count }}</span>
     </span>
+    {% if series.completed_rounds %}
+        {% if series.completed_rounds == series.rounds_count %}
+            <span class="quiz-stamp">Пройдено
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l6 6L21 5"/></svg>
+            </span>
+        {% else %}
+            <span class="quiz-stamp is-partial"><span class="visually-hidden">Пройдено раундов: </span>{{ series.completed_rounds }} из {{ series.rounds_count }}</span>
+        {% endif %}
+    {% endif %}
 </div>

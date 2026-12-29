@@ -1,3 +1,6 @@
+.quiz-stamp { color: #68f5b2; }
+.quiz-stamp.is-partial { color: #ffc370; }
+
 :root {
     color-scheme: dark;
     --color-bg: #13111c;

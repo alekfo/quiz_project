@@ -73,7 +73,8 @@
                 if (kind !== 'count') to.hidden = false;
                 await window.QuizMotion.play(kind, {
                     from: page, to, stage, reverse: to === quiz, slow: get('slow').checked,
-                    title: quiz.querySelector('.quiz-preview-title').textContent, round: round + 1
+                    title: quiz.querySelector('.quiz-preview-title').textContent, round: round + 1,
+                    subject: room.querySelector('.next-round-title').textContent
                 });
                 while (kind === 'count' && document.hidden) {
                     await new Promise(resolve => document.addEventListener('visibilitychange', resolve, {once: true}));

@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.db import transaction
 from django.contrib import messages
-from django.db.models import Count, Max
+from django.db.models import Max
 from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
@@ -32,6 +32,7 @@ from quiz_statistics.selectors import (
     get_round_rating_statuses,
     get_series_card_stats,
     get_top_quiz_results,
+    with_card_stats,
 )
 from quiz_statistics.services import delete_round, delete_series, ensure_round_editable
 from quiz_statistics.models import RoundParticipation
@@ -51,17 +52,14 @@ def menu(request: HttpRequest):
 
         return render(request, "quizzes/quizzes_menu.html", context=context)
 
-    series = (QuizSeries.objects
-                  .showcase_series(request.user)
-                  .select_related("category", "user", "background")
-                  .annotate(like_count=Count("likes", distinct=True))
-                  .annotate(rounds_count=Count("rounds", distinct=True))
-                  .filter(rounds_count__gt=0)
-                  .with_in_progress(request.user)
-                  .order_by("-like_count", "-created_at")[:12])
+    series = (
+        with_card_stats(QuizSeries.objects.showcase_series(request.user), request.user)
+        .select_related("category", "user", "background")
+        .filter(rounds_count__gt=0)
+        .with_in_progress(request.user)
+        .order_by("-like_count", "-created_at")[:12]
+    )
     context["showcase_series"] = series
-    # Рейтинг: получаем показатели для всех карточек витрины одним вызовом.
-    context["series_card_stats"] = get_series_card_stats([item.pk for item in series])
 
     return render(request, "quizzes/quizzes_menu.html", context=context)
 
@@ -169,23 +167,18 @@ class QuizListView(LoginRequiredMixin, ListView):
         """По той же причине, что и в QuizPreviewView, - фильтр по владельцу
         возможен только через метод, не через атрибут класса."""
         return (
-            QuizSeries.objects
+            with_card_stats(QuizSeries.objects.filter(user=self.request.user), self.request.user)
             .select_related("category", "background")
-            .annotate(like_count=Count("likes", distinct=True))
-            .annotate(rounds_count=Count("rounds", distinct=True))
-            .filter(user=self.request.user)
             .with_in_progress(self.request.user)
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["saved_series"] = (QuizSeries.objects
-                                   .saved_by_user(self.request.user)
-                                   .with_in_progress(self.request.user)
-                                   .select_related("user", "category", "background")
-                                   .annotate(like_count=Count("likes", distinct=True))
-                                   .annotate(rounds_count=Count("rounds", distinct=True))
-                                   )
+        context["saved_series"] = (
+            with_card_stats(QuizSeries.objects.saved_by_user(self.request.user), self.request.user)
+            .with_in_progress(self.request.user)
+            .select_related("user", "category", "background")
+        )
         categories = list(Category.objects.order_by("title", "pk"))
         category_id = self.request.GET.get("category")
         selected_category = next(
@@ -204,11 +197,8 @@ class QuizListView(LoginRequiredMixin, ListView):
             series = series.filter(category_id=selected_category)
 
         series = (
-            series.select_related("category", "user", "background")
-            .annotate(
-                like_count=Count("likes", distinct=True),
-                rounds_count=Count("rounds", distinct=True),
-            )
+            with_card_stats(series, self.request.user)
+            .select_related("category", "user", "background")
             .filter(rounds_count__gt=0)
             .with_in_progress(self.request.user)
         )
@@ -231,16 +221,6 @@ class QuizListView(LoginRequiredMixin, ListView):
             "discover_page": page,
         })
 
-        # Рейтинг для всех трёх вкладок.
-        context["series_card_stats"] = get_series_card_stats([
-            series.pk
-            for group in (
-                context["object_list"],
-                context["saved_series"],
-                discover_series,
-            )
-            for series in group
-        ])
         return context
 
 def _check_media_upload_quota(request, form, question_formset):

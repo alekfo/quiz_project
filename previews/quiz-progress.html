@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Отметки прохождения · QuizCrowd</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link id="dark" rel="stylesheet" href="../static/css/dark-theme.css" disabled>
+    <link rel="stylesheet" href="../static/css/quiz-progress-preview.css">
+    <script src="../static/js/base.js"></script>
+</head>
+<body>
+<main class="sample">
+    <header>
+        <span class="logo">Quiz<span>Crowd</span></span>
+        <label><input id="theme" type="checkbox"> Тёмная тема</label>
+    </header>
+    <h1>Отметки прохождения</h1>
+    <p>В каждом ряду — пройденный квиз, два раунда из пяти и квиз без попыток.</p>
+    <div class="tools">
+        <label><input id="art" type="checkbox" checked> Фоны квизов</label>
+        <label><input id="full" type="checkbox"> Все пройдены</label>
+        <label><input id="narrow" type="checkbox"> Узкие карточки</label>
+    </div>
+    <div id="examples"></div>
+    <p id="feedback" role="status"></p>
+</main>
+<template id="card">
+    <li class="card quiz-card">
+        <p class="quiz-card-tags"><span class="tag"></span></p>
+        <h3 class="quiz-card-title"><a class="quiz-card-link" href="#feedback"></a></h3>
+        <p class="quiz-card-description"></p>
+        <p class="quiz-card-author">Автор: <a href="#feedback">Квиз-клуб</a></p>
+        <div class="quiz-card-meta">
+            <span>Раундов: 5</span>
+            <span class="quiz-card-likes">
+                <svg class="btn-icon like-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M11.8 20.3c-1.4-.4-7.9-4.8-8.3-9.2-.3-3 1.6-5 4.1-5.1 1.9-.1 3.4.8 4.3 2.3 1-2.4 2.7-3.7 4.8-3.5 2.6.2 4.1 2.2 4 4.7-.2 4.6-6.5 9.6-8.9 10.8Z"/>
+                </svg><span></span>
+            </span>
+            <span class="mark" aria-hidden="true"><span class="word">Пройдено</span>
+                <svg viewBox="0 0 24 24"><path d="M3 12l6 6L21 5"/></svg>
+            </span>
+            <span class="visually-hidden progress"></span>
+        </div>
+    </li>
+</template>
+<script>
+const examples = document.querySelector('#examples');
+const quizzes = [
+    ['Кино', 'Узнай фильм по кадру', 'От немого кино до современных блокбастеров. Вспомните главные сцены.', 'cinema', 128],
+    ['Книги', 'Путешествие по страницам мировой литературы и её экранизациям', 'Авторы, герои и любимые цитаты.', 'books', 1247],
+    ['Общие знания', 'Пять минут на разминку', '', '', 0]
+];
+const variants = [
+    ['stamp', '01  Наклонный штамп', 'Полупрозрачный оттиск рядом с лайками.'],
+    ['seal', '02  Круглая печать', 'Галочка в центре двойного кольца.'],
+    ['corner', '03  Уголок', 'Отметка в правом верхнем углу оставляет строку лайков свободной.'],
+    ['frame', '04  Рамка', 'Цветной контур и галочка внизу карточки.']
+];
+function update() {
+    document.querySelectorAll('.quiz-card').forEach((item, index) => {
+        const state = document.querySelector('#full').checked ? 'done' : ['done','partial','empty'][index % 3];
+        item.dataset.state = state;
+        item.querySelector('.progress').textContent = {done:'Пройдено',partial:'Пройдено 2 из 5',empty:''}[state];
+        item.querySelector('.word').textContent = state === 'partial' ? '2 из 5' : 'Пройдено';
+    });
+}
+for (const [style, title, note] of variants) {
+    const section = document.createElement('section');
+    section.className = style;
+    section.innerHTML = '<h2></h2><p></p><ul class="quiz-grid"></ul>';
+    section.querySelector('h2').textContent = title;
+    section.querySelector('p').textContent = note;
+    for (const [category, name, description, art, likes] of quizzes) {
+        const item = document.querySelector('#card').content.firstElementChild.cloneNode(true);
+        if (art) {
+            const bg = document.createElement('span');
+            bg.className = 'quiz-background-art';
+            for (const kind of ['fill','image']) {
+                const image = new Image();
+                image.src = '../static/img/quiz_backgrounds/' + art + '.webp';
+                image.alt = '';
+                image.className = 'quiz-background-' + kind;
+                bg.append(image);
+            }
+            item.prepend(bg);
+        }
+        item.querySelector('.tag').textContent = 'Категория: ' + category;
+        item.querySelector('.quiz-card-link').textContent = name;
+        if (description) item.querySelector('.quiz-card-description').textContent = description;
+        else item.querySelector('.quiz-card-description').remove();
+        item.querySelector('.quiz-card-likes span').textContent = likes;
+        section.querySelector('ul').append(item);
+    }
+    examples.append(section);
+}
+update();
+document.querySelector('#theme').onchange = e => document.querySelector('#dark').disabled = !e.target.checked;
+document.querySelector('#full').onchange = update;
+document.querySelector('#art').onchange = e => examples.classList.toggle('plain', !e.target.checked);
+document.querySelector('#narrow').onchange = e => examples.classList.toggle('narrow', e.target.checked);
+examples.onclick = e => {
+    const link = e.target.closest('a');
+    if (!link) return;
+    e.preventDefault();
+    document.querySelector('#feedback').textContent = 'Выбрано: ' + link.textContent;
+};
+</script>
+</body>
+</html>

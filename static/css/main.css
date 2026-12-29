@@ -1937,6 +1937,64 @@ a.tab {
     gap: var(--space-1);
 }
 
+.quiz-card:has(.quiz-stamp) {
+    container-type: inline-size;
+}
+
+.quiz-card-meta:has(.quiz-stamp) {
+    width: 100%;
+}
+
+.quiz-stamp {
+    position: absolute;
+    right: .85rem;
+    bottom: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .25em;
+    padding: .55em .75em;
+    transform: rotate(-12deg);
+    border: 2px solid;
+    outline: 1px solid;
+    outline-offset: -5px;
+    border-radius: .4rem;
+    opacity: .8;
+    color: #05734d;
+    background: color-mix(in srgb, var(--color-surface) 66%, transparent);
+    font-size: clamp(.75rem, 4.7cqw, 1rem);
+    font-weight: 900;
+    text-transform: uppercase;
+    text-shadow: none;
+    white-space: nowrap;
+    line-height: 1;
+    letter-spacing: .045em;
+    pointer-events: none;
+}
+
+.quiz-stamp svg {
+    width: 1.45em;
+    height: 1.45em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.quiz-stamp.is-partial {
+    padding: .75em 1.15em;
+    color: #a85305;
+}
+
+@container (max-width: 16rem) {
+    .quiz-card-meta:has(.quiz-stamp) { gap: .4rem; font-size: .77rem; }
+    .quiz-stamp { right: .4rem; font-size: .66rem; }
+}
+
+@container (max-width: 13rem) {
+    .quiz-stamp { position: static; margin: .4rem 0 .4rem auto; }
+}
+
 .btn-icon.like-icon {
     width: var(--font-lg);
     height: var(--font-lg);

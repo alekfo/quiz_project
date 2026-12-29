@@ -80,6 +80,19 @@ html[data-solo-launch] { overflow: hidden; }
     font-weight: 800;
     letter-spacing: .08em;
 }
+.game-motion .round-subject {
+    box-sizing: border-box;
+    max-width: min(90vw, 24em);
+    padding: .5em .9em;
+    border-radius: 1em;
+    font-size: clamp(20px, min(5.8vw, 8vh), 52px);
+    line-height: 1.2;
+    letter-spacing: normal;
+    text-align: center;
+    text-wrap: balance;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .game-motion .ray {
     position: absolute;
     left: 50%;
