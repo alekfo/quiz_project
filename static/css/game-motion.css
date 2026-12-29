@@ -80,18 +80,46 @@ html[data-solo-launch] { overflow: hidden; }
     font-weight: 800;
     letter-spacing: .08em;
 }
+.game-motion.has-subject {
+    isolation: isolate;
+    container-type: size;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.game-motion .count-background.spotlight {
+    background: radial-gradient(ellipse at center, #52329e, #1e1148 70%, #10092b);
+}
+.game-motion .round-beam {
+    position: absolute;
+    width: 70%;
+    height: 145%;
+    top: -28%;
+    transform-origin: 50% 0;
+    background: linear-gradient(#fff9, #c4a4ff44 54%, transparent 90%);
+    clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
+    mix-blend-mode: screen;
+}
+.game-motion .round-spark {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #fff5cb;
+    box-shadow: 0 0 9px #ffe0aa;
+}
 .game-motion .round-subject {
-    box-sizing: border-box;
-    max-width: min(90vw, 24em);
-    padding: .5em .9em;
-    border-radius: 1em;
-    font-size: clamp(20px, min(5.8vw, 8vh), 52px);
-    line-height: 1.2;
-    letter-spacing: normal;
+    position: relative;
+    width: 92%;
+    font-size: clamp(22px, min(7.5cqw, 14cqh), 82px);
+    font-weight: 850;
+    letter-spacing: -.025em;
+    line-height: 1.1;
     text-align: center;
     text-wrap: balance;
-    white-space: normal;
     overflow-wrap: anywhere;
+    text-shadow: 0 3px 22px #150736;
+}
+.game-motion .round-subject.long {
+    font-size: clamp(19px, min(6cqw, 11cqh), 64px);
 }
 .game-motion .ray {
     position: absolute;

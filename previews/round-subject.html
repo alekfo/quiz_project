@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Тема раунда · QuizCrowd</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link id="dark" rel="stylesheet" href="../static/css/dark-theme.css" disabled>
+    <link rel="stylesheet" href="../static/css/game-motion.css">
+    <link rel="stylesheet" href="../static/css/round-subject-preview.css">
+    <script src="../static/js/base.js"></script>
+    <script defer src="../static/js/game-motion.js"></script>
+    <script defer src="round-subject.js"></script>
+</head>
+<body>
+<main class="lab">
+    <header><span class="logo">Quiz<span>Crowd</span></span>
+        <label><input id="theme" type="checkbox"> Тёмная тема</label>
+    </header>
+    <h1>Тема раунда</h1>
+    <div class="modes" role="group" aria-label="Заставка">
+        <button class="btn" aria-pressed="true" data-mode="light">01 · Прожектор</button>
+        <button class="btn" aria-pressed="false" data-mode="words">02 · По словам</button>
+        <button class="btn" aria-pressed="false" data-mode="orbit">03 · Орбита</button>
+    </div>
+    <div id="stage" aria-label="Просмотр заставки">
+        <button id="again" class="btn">↻ Ещё раз</button>
+        <div id="screen"></div>
+        <button id="close" class="btn" hidden>Закрыть · Esc</button>
+    </div>
+    <div class="controls">
+        <button class="btn btn-primary" id="replay">▶ Повторить</button>
+        <button class="btn" id="expand">На весь экран</button>
+        <label><input id="full" type="checkbox" checked> С отсчётом</label>
+        <output id="timing"></output>
+    </div>
+    <form>
+        <label for="subject">Тема раунда</label>
+        <input id="subject" maxlength="50" value="Саундтреки любимых фильмов" autocomplete="off">
+        <button class="btn" type="submit">Показать</button>
+    </form>
+    <div class="samples">
+        <button class="btn">Космос</button>
+        <button class="btn">Саундтреки любимых фильмов</button>
+        <button class="btn">Невероятные открытия и загадки древних цивилизаций</button>
+    </div>
+    <p id="note"></p>
+</main>
+</body>
+</html>
