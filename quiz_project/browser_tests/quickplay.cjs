@@ -165,6 +165,33 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     }
     assert.equal(await two.page.locator('.verdict, .play-fact').count(), 0);
     await visible(button(two.page, 'Ответить'));
+    const qr = host.locator('#quickplay-recovery summary');
+    await qr.click();
+    await visible(host.locator('#quickplay-recovery canvas'));
+    await qr.click();
+    const restored = await open({width: 390, height: 844, dark: true});
+    await restored.goto(invite.href);
+    await restored.locator('#quickplay-nickname').fill('Вася');
+    await button(restored, 'Восстановить участие').click();
+    await button(host, 'Подтвердить перенос').click();
+    await visible(restored.locator('.verdict.is-correct'));
+    assert.equal(await restored.locator('#quickplay-score').textContent(), String(verdict.score));
+    await button(host, 'Закрыть вопрос').click();
+    await button(host, 'Подтвердить').click();
+    await visible(host.locator('.quickplay-correct-answer'));
+    await visible(host.locator('.play-fact img'));
+    assert.equal(await host.locator('#quickplay-prompt:visible, #quickplay-media:visible, .quickplay-options').count(), 0);
+    await host.evaluate(async () => {
+        const root = document.querySelector('#quickplay');
+        if (!document.fullscreenElement) await root.requestFullscreen();
+        const video = document.createElement('video');
+        root.querySelector('.play-fact').append(video);
+        await video.requestFullscreen();
+    });
+    await host.waitForFunction(() => document.fullscreenElement?.tagName === 'VIDEO');
+    await host.evaluate(() => document.exitFullscreen());
+    await host.waitForFunction(() => document.fullscreenElement?.id === 'quickplay');
+    assert(await host.locator('#quickplay.is-presenting .play-fact video').count());
     for (const record of [trace, one.trace, two.trace]) assert(!record.invalid);
     pass();
 });

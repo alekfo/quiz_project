@@ -25,6 +25,13 @@ class QuickRoom(models.Model):
         FINISHED = 'finished', 'Партия завершена'
         EXPIRED = 'expired', 'Срок истёк'
 
+    @property
+    def can_rejoin(self):
+        return self.phase in (
+            self.Phase.ROUND_READY, self.Phase.QUESTION_MEDIA,
+            self.Phase.QUESTION_OPEN, self.Phase.QUESTION_VERDICT,
+        )
+
     host = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

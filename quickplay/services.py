@@ -248,7 +248,7 @@ def exclude_player(*, host, room_id, player_id):
 def request_rejoin(*, invite_token, normalized_nickname, round_index, browser_binding):
     """Создаёт или возвращает ожидающий запрос переноса из того же браузера."""
     room, now = _lock_invited_room(invite_token)
-    if room.phase != QuickRoom.Phase.ROUND_READY or room.current_round_index != round_index:
+    if not room.can_rejoin or room.current_round_index != round_index:
         raise RoomPhaseConflict
 
     player = room.players.get(
@@ -283,7 +283,7 @@ def decide_rejoin(*, host, room_id, request_id, approve):
     )
     player = transfer.player
     if (
-        room.phase != QuickRoom.Phase.ROUND_READY
+        not room.can_rejoin
         or transfer.status != QuickRejoinRequest.Status.PENDING
         or transfer.expires_at <= now
         or player.status != QuickPlayer.Status.ACTIVE

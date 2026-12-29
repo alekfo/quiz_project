@@ -159,7 +159,7 @@ def _invitation_response(request, token, *, nickname='', status=200):
         'phase': room.phase,
         'round_index': room.current_round_index,
         'can_join': room.phase == QuickRoom.Phase.LOBBY,
-        'can_rejoin': room.phase == QuickRoom.Phase.ROUND_READY,
+        'can_rejoin': room.can_rejoin,
         'player_url': player_url,
     }
     if state['can_join'] and player_url is None:

@@ -434,12 +434,25 @@
         else parent.append(element('p', 'Пока никто не вошёл.'));
     }
 
-    function paintTransfers() {
+    function paintRecovery() {
+        const panel = root.querySelector('#quickplay-recovery');
+        panel.hidden = !state.question || !state.invite_url;
+        const details = panel.querySelector('details');
+        if (panel.hidden) details.open = false;
+        else if (!details.querySelector('.quickplay-invite')) {
+            details.append(invitationCard(state.invite_url));
+        }
+        const transfers = panel.querySelector('#quickplay-transfers');
+        transfers.replaceChildren();
+        if (!panel.hidden) paintTransfers(transfers);
+    }
+
+    function paintTransfers(parent = stage) {
         for (const transfer of state.rejoin_requests || []) {
             const label = element('p', `Перенос участия: ${transfer.nickname}`);
-            stage.append(label);
+            parent.append(label);
             const path = `rejoin/${transfer.id}/decision/`;
-            addActions(stage,
+            addActions(parent,
                 button('Подтвердить перенос', () => act(path, {decision: 'approve'}), 'btn-primary'),
                 button('Отклонить', () => act(path, {decision: 'reject'})));
         }
@@ -503,7 +516,7 @@
 
     function paintMedia() {
         const question = state.question;
-        const visible = screen === 'host' && question?.media_url && question.media_kind;
+        const visible = screen === 'host' && state.phase !== 'question_verdict' && question?.media_url && question.media_kind;
         const key = visible ? question.media_url : '';
         if (key === mediaKey) return;
         mediaKey = key;
@@ -569,8 +582,9 @@
 
     function renderHost() {
         const phase = state.phase;
-        prompt.hidden = !state.question;
-        if (state.question) prompt.replaceChildren(element('h2', state.question.text));
+        paintRecovery();
+        prompt.hidden = !state.question || phase === 'question_verdict';
+        if (!prompt.hidden) prompt.replaceChildren(element('h2', state.question.text));
         if (phase === 'question_reading') return;
         if (phase === 'lobby') {
             paintHostRoom();
@@ -584,9 +598,14 @@
             const question = state.question;
             const path = `question/${question.id}/`;
             const answers = element('div', undefined, 'quickplay-question-answers');
-            paintOptions(answers);
-            paintTimer(answers);
-            appendFact(answers, question);
+            if (phase === 'question_verdict') {
+                const correct = question.options.find(option => option.id === question.correct_option_id);
+                if (correct) answers.append(element('h2', '✓ ' + correct.text, 'quickplay-correct-answer'));
+                appendFact(answers, question);
+            } else {
+                paintOptions(answers);
+                paintTimer(answers);
+            }
             const layout = element('div', undefined, 'quickplay-question-layout');
             layout.append(answers);
             if (phase === 'question_open' || phase === 'question_verdict') {
@@ -775,7 +794,7 @@
         } catch (failure) {
             if (failure.status === 404) {
                 rememberTransfer(null);
-                showError('Запрос больше не действует. Отправьте новый, когда ведущий откроет готовность.');
+                showError('Запрос больше не действует. Отправьте новый запрос.');
                 render();
             }
         } finally {
@@ -816,7 +835,7 @@
             stage.append(form);
         } else {
             stage.append(element('p', state.phase === 'finished' ? 'Партия завершена.'
-                : 'Набор закрыт. Восстановление участия доступно между раундами.'));
+                : 'Набор закрыт.'));
         }
     }
 
@@ -866,6 +885,15 @@
                 scoreLabel.textContent = label;
                 scoreValue.textContent = payload.score;
             }
+        }
+        // Запрос переноса не должен прерывать воспроизведение медиафакта.
+        if (screen === 'host' && state?.phase === 'question_verdict' &&
+            payload.phase === state.phase && payload.question.id === state.question.id &&
+            JSON.stringify(payload.players) === JSON.stringify(state.players) &&
+            JSON.stringify(payload.question) === JSON.stringify(state.question)) {
+            state = payload;
+            paintRecovery();
+            return;
         }
         // При общем вердикте не прерываем уже запущенное видео личного ответа.
         const keepFact = screen === 'player' && payload.verdict?.media_fact_url &&
@@ -919,6 +947,8 @@
         if (!document.hidden) refresh();
     });
     document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement && document.fullscreenElement !== root &&
+            root.contains(document.fullscreenElement)) return;
         const isNativeFullscreen = document.fullscreenElement === root;
         if (hadNativeFullscreen && !isNativeFullscreen) {
             root.classList.remove('is-presenting');

@@ -395,7 +395,8 @@
 
 .quickplay-screen.is-presenting #quickplay-media :is(img, video) {
     width: 100%;
-    height: clamp(8rem, 32vh, 23rem);
+    height: 45vh;
+    max-height: none;
 }
 
 .quickplay-screen.is-presenting .quickplay-question-answers {
@@ -404,7 +405,54 @@
 }
 
 .quickplay-screen.is-presenting[data-phase="question_media"] #quickplay-stage {
-    visibility: hidden;
+    display: none;
+}
+
+.quickplay-screen.is-presenting[data-phase="question_media"] #quickplay-media :is(img, video) {
+    height: clamp(12rem, 100dvh - 19rem, 80dvh);
+}
+
+.quickplay-screen[data-screen="host"] .play-fact .question-media-preview :is(img, video) {
+    height: clamp(12rem, 100dvh - 23rem, 68dvh);
+    max-height: none;
+}
+
+.quickplay-correct-answer {
+    margin: 0 0 var(--space-2);
+    overflow-wrap: anywhere;
+}
+
+#quickplay-recovery {
+    position: fixed;
+    top: .75rem;
+    right: .75rem;
+    z-index: 5;
+    max-width: min(22rem, 94vw);
+    max-height: 90dvh;
+    overflow: auto;
+}
+
+#quickplay-recovery summary {
+    width: fit-content;
+    margin-left: auto;
+    font-size: .85rem;
+}
+
+#quickplay-recovery :is(details[open], #quickplay-transfers:not(:empty)) {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+}
+
+#quickplay-recovery .quickplay-invite {
+    justify-content: center;
+}
+
+@media (min-width: 900px) {
+    .quickplay-screen[data-phase="question_verdict"] .quickplay-question-layout:has(.quickplay-question-roster) {
+        grid-template-columns: minmax(0, 3fr) minmax(16rem, 1fr);
+    }
 }
 
 .quickplay-question-layout {

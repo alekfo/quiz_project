@@ -182,7 +182,7 @@ def host_state(room):
     payload['players'] = list(
         room.players.order_by('pk').values('id', 'nickname', 'icon_key', 'status', 'is_ready'),
     )
-    if room.phase in (QuickRoom.Phase.LOBBY, QuickRoom.Phase.ROUND_READY):
+    if room.phase == QuickRoom.Phase.LOBBY or room.can_rejoin:
         payload['invite_url'] = reverse('quickplay:invitation', kwargs={'token': room.invite_token})
     if room.phase in (QuickRoom.Phase.QUESTION_OPEN, QuickRoom.Phase.QUESTION_VERDICT):
         answered_ids = set(QuickAnswer.objects.filter(
@@ -191,7 +191,7 @@ def host_state(room):
         ).values_list('player_id', flat=True))
         for player in payload['players']:
             player['has_answered'] = player['id'] in answered_ids
-    if room.phase == QuickRoom.Phase.ROUND_READY:
+    if room.can_rejoin:
         pending = QuickRejoinRequest.objects.filter(
             player__room=room,
             player__status=QuickPlayer.Status.ACTIVE,
@@ -200,7 +200,7 @@ def host_state(room):
             expires_at__gt=timezone.now(),
         ).order_by('expires_at', 'pk').values('id', nickname=F('player__nickname'))
         payload['rejoin_requests'] = list(pending)
-        if room.current_round_index > 0:
+        if room.phase == QuickRoom.Phase.ROUND_READY and room.current_round_index > 0:
             payload['overall_standings'] = list(_standings(room))
     if room.phase == QuickRoom.Phase.ROUND_RESULTS:
         payload['round_standings'] = list(_standings(room, round_index=room.current_round_index))

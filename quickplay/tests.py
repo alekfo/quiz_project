@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.http import HttpResponse
 from django.test import Client
@@ -32,6 +33,26 @@ class AnswerNotificationTests(BaseTestCase):
         self.room.answers_opened_at = timezone.now()
         self.room.save(update_fields=['answers_opened_at'])
         self.question = current_snapshot_question(self.room)
+
+    def test_transfer_during_question_preserves_answer_and_revokes_old_browser(self):
+        from .services import request_rejoin, decide_rejoin, claim_rejoin
+        from .state import host_state, player_state
+
+        player = self.players[0]
+        self.answer(player)
+        token = self.room.invite_token
+        binding = uuid4()
+        transfer = request_rejoin(invite_token=token, normalized_nickname=player.normalized_nickname,
+                                  round_index=0, browser_binding=binding)
+        self.assertEqual(host_state(self.room)['rejoin_requests'][0]['id'], transfer.pk)
+        self.answer(self.players[1])
+        decide_rejoin(host=self.room.host, room_id=self.room.pk, request_id=transfer.pk, approve=True)
+        restored = claim_rejoin(invite_token=token, request_id=transfer.pk, browser_binding=binding).player
+        self.assertEqual(restored.pk, player.pk)
+        self.assertEqual(restored.access_version, player.access_version + 1)
+        self.assertEqual(player_state(restored)['verdict']['option_id'], self.question['options'][0]['id'])
+        with self.assertRaises(QuickPlayer.DoesNotExist):
+            self.answer(player)
 
     def test_old_snapshot_keeps_text_only_fact(self):
         from .state import player_state
