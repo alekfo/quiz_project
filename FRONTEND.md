@@ -431,7 +431,7 @@ flash-сообщение (`.messages li.success` / `.error`), список, ша
 ### Главная — `quizzes/quizzes_menu.html`
 
 - После входа `menu()` возвращает `rooms` и `active_quick_room_id`. В `_home_fan.html` четыре ссылки с SVG под заголовком «Во что сыграем сегодня?». `home-fan.js` раскрывает карточки из центра с отскоком. До 900px включительно сетка 2×2. При уменьшении движения ссылки видны сразу.
-- «Играть» ведёт на `quizzes:quizzes_list?mode=popular#discover` (путь `/quizzes/?mode=popular#discover`), «Играть с друзьями» — `multiplayer:room_list`, создание — `quizzes:quizzes_create` и `ai_generator:index`. Ниже остаются возврат в Quickplay и комнаты участника.
+- «Играть» ведёт на `quizzes:quizzes_list?mode=popular#discover` (путь `/quizzes/?mode=popular#discover`), «Мультиплеер» — `multiplayer:room_list`, создание — `quizzes:quizzes_create` и `ai_generator:index`. Ниже остаются возврат в Quickplay и комнаты участника.
 - Стенды для сравнения — [навигация](previews/navigation-preview.html) и [главная](previews/home-preview.html). В рабочем каталоге подпись «Популярные» без эмодзи.
 
 ### Гостевая главная и пробный раунд
