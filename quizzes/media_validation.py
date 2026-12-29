@@ -25,7 +25,7 @@ IMAGE_FORMATS = {
 }
 HEIF_SUFFIXES = {".heic", ".heif"}
 VIDEO_SUFFIXES = {".mp4", ".mov"}
-MP4_BRANDS = {"isom", "iso2", "mp41", "mp42", "avc1"}
+MP4_BRANDS = {"isom", "iso2", "mp41", "mp42", "avc1", "M4V"}
 H264_CODECS = [[("video", "h264")], [("audio", "aac"), ("video", "h264")]]
 HEVC_CODECS = [[("video", "hevc")], [("audio", "aac"), ("video", "hevc")]]
 MEGABYTE = 1024 * 1024

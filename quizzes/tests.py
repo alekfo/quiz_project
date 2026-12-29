@@ -1,9 +1,11 @@
+import json
 from datetime import timedelta
 from io import BytesIO
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
@@ -15,6 +17,7 @@ from gameplay.models import GameSession, SeriesRun
 from quiz_project.testing import BaseTestCase, make_category, make_round, make_series, make_user
 from social.models import QuizSeriesLike, SavedQuizSeries
 
+from .media_validation import validate_question_media
 from .models import AnswerOption, Question, Quiz, QuizSeries
 from .services import create_quiz_from_any_data
 
@@ -55,6 +58,30 @@ def round_data(**kwargs) -> dict:
     }
     data.update(kwargs)
     return data
+
+
+class M4VValidationTests(BaseTestCase):
+    def validate_clip(self, audio=None):
+        streams = [{"codec_type": "video", "codec_name": "h264"}]
+        if audio:
+            streams.append({"codec_type": "audio", "codec_name": audio})
+        upload = SimpleUploadedFile("clip.mp4", b"fixture", content_type="video/mp4")
+        with patch("quizzes.media_validation.subprocess.run") as probe:
+            probe.return_value.stdout = json.dumps({
+                "format": {"duration": "7.5", "tags": {"major_brand": "M4V "}},
+                "streams": streams,
+            })
+            return validate_question_media(upload)
+
+    def test_mp4_with_m4v_brand_accepts_silent_and_aac_video(self):
+        for audio in (None, "aac"):
+            with self.subTest(audio=audio):
+                upload, kind, duration = self.validate_clip(audio)
+                self.assertEqual((upload.name, kind, duration), ("clip.mp4", Question.MediaKind.VIDEO, 7500))
+
+    def test_m4v_brand_does_not_bypass_audio_check(self):
+        with self.assertRaises(ValidationError):
+            self.validate_clip("opus")
 
 
 class QuizSeriesQuerySetTests(BaseTestCase):
