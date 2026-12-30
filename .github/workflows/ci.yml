@@ -31,6 +31,7 @@ jobs:
   # === DEV / STAGING: пуш в release -> сервер, где сейчас работает quiz_project ===
   deploy-dev:
     needs: test
+    concurrency: quizcrowd-deploy-dev
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/release' && github.event_name == 'push'
     steps:
@@ -46,11 +47,13 @@ jobs:
             cd /home/alek_fo/quiz_project
             git pull --ff-only origin release
             test "$(git rev-parse HEAD)" = "${{ github.sha }}"
-            docker compose build --no-cache web
-            docker compose up -d
+            docker compose build web
+            docker compose up -d --wait --wait-timeout 180
             docker compose exec -T nginx nginx -t
             docker compose exec -T nginx nginx -s reload
             docker compose logs web --tail 30
+            # Сборщик общий для QuizCrowd и PrepMate. Очищаем только кэш сборки.
+            docker buildx prune --builder default --all --max-used-space 3GB --force
 
   # === PROD: пуш в main -> будущий прод-хостинг ===
   # Раскомментировать, когда появится прод-сервер и секреты PROD_*.
