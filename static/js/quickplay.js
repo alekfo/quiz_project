@@ -289,7 +289,6 @@
     function rules(parent = stage) {
         if (!state.round) return;
         parent.append(element('h2', `Раунд ${state.round_index + 1} из ${state.round_count} · ${state.round.subject}`));
-        if (screen === 'player' && state.description) parent.append(element('p', state.description));
         const list = element('ul', undefined, 'start-rules');
         list.append(
             element('li', `Вопросов: ${state.round.question_count} · На ответ: ${state.round.time_limit_seconds} с`),
@@ -626,10 +625,10 @@
                 paintTimer(answers);
             }
             const layout = element('div', undefined, 'quickplay-question-layout');
-            layout.append(answers);
+            if (answers.childElementCount) layout.append(answers);
             if (phase === 'question_open' || phase === 'question_verdict') {
                 const roster = element('section', undefined, 'card quickplay-question-roster');
-                paintPlayers(roster);
+                paintPlayers(roster, 'Игроки', state.overall_standings);
                 layout.append(roster);
             }
             stage.append(layout);
@@ -698,10 +697,16 @@
         const image = question.media_fact_kind === 'image';
         const file = element(image ? 'img' : question.media_fact_kind);
         const back = button('В комнату', () => {
+            if (state.question?.id !== question.id || !back.isConnected) return;
             reviewedFact = question.id;
+            try { sessionStorage.setItem('quickplay-reviewed-' + state.room_id, String(question.id)); } catch {}
+            if (!image) file.pause();
+            if (root.classList.contains('is-presenting') && !document.fullscreenElement) {
+                root.requestFullscreen?.().catch(() => {});
+            }
             render();
         }, 'btn-primary btn-lg');
-        back.hidden = !image;
+        back.classList.toggle('is-ready', image);
         if (image) {
             file.alt = 'Фото к факту';
         } else {
@@ -709,11 +714,12 @@
             file.playsInline = true;
             file.preload = 'metadata';
             file.setAttribute('aria-label', file.tagName === 'AUDIO' ? 'Аудио к факту' : 'Видео к факту');
-            file.addEventListener('ended', () => { back.hidden = false; });
+            file.addEventListener('ended', () => back.classList.add('is-ready'));
+            file.addEventListener('play', () => back.classList.remove('is-ready'));
         }
         file.addEventListener('error', () => {
             file.replaceWith(element('p', 'Не удалось загрузить медиа факта.'));
-            back.hidden = false;
+            back.classList.add('is-ready');
         });
         media.append(file, back);
         file.src = question.media_fact_url;
@@ -865,6 +871,7 @@
         if (revoked) return;
         const nickname = document.querySelector('#quickplay-nickname')?.value || '';
         const rosterSelector = ':is(.quickplay-host-roster, .quickplay-question-roster) .quickplay-list';
+        const factScroll = stage.querySelector('.play-fact')?.scrollTop || 0;
         const rosterScroll = stage.querySelector(rosterSelector)?.scrollTop || 0;
         stage.replaceChildren();
         controls.replaceChildren();
@@ -881,8 +888,10 @@
         else if (screen === 'player') renderPlayer();
         else renderInvitation(nickname);
         const roster = stage.querySelector(rosterSelector);
-        if (roster) roster.scrollTop = rosterScroll;
         paintMedia();
+        if (roster) roster.scrollTop = rosterScroll;
+        const fact = stage.querySelector('.play-fact');
+        if (fact) fact.scrollTop = factScroll;
     }
 
     function applyState({server_time, ...payload}) {
@@ -899,6 +908,12 @@
         }
         if (state?.question?.id !== payload.question?.id) {
             reviewedFact = null;
+            if (screen === 'host' && payload.question) {
+                try {
+                    const saved = sessionStorage.getItem('quickplay-reviewed-' + payload.room_id);
+                    if (saved === String(payload.question.id)) reviewedFact = payload.question.id;
+                } catch {}
+            }
             selectedOption = null;
             deadlineRefreshAt = 0;
             clearVerdictAnimation();
@@ -957,7 +972,8 @@
         if (document.fullscreenElement && document.fullscreenElement !== root &&
             root.contains(document.fullscreenElement)) return;
         const isNativeFullscreen = document.fullscreenElement === root;
-        if (hadNativeFullscreen && !isNativeFullscreen) {
+        // Выход из нативного видеоплеера может закрыть и fullscreen самой презентации.
+        if (hadNativeFullscreen && !isNativeFullscreen && !root.classList.contains('is-fact-view')) {
             root.classList.remove('is-presenting');
             render();
         }

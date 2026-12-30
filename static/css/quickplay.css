@@ -65,7 +65,7 @@
 }
 
 .quickplay-host-roster .quickplay-list {
-    max-height: 16rem;
+    max-height: min(16rem, 36dvh);
     overflow-y: auto;
 }
 
@@ -395,21 +395,17 @@
 
 .quickplay-screen.is-presenting #quickplay-media :is(img, video) {
     width: 100%;
-    height: 45vh;
+    height: 100%;
     max-height: none;
 }
 
 .quickplay-screen.is-presenting .quickplay-question-answers {
     min-width: 0;
-    min-height: calc(2 * var(--tap-size) + 2rem);
+    min-height: 0;
 }
 
 .quickplay-screen.is-presenting[data-phase="question_media"] #quickplay-stage {
     display: none;
-}
-
-.quickplay-screen.is-presenting[data-phase="question_media"] #quickplay-media :is(img, video) {
-    height: clamp(12rem, 100dvh - 19rem, 80dvh);
 }
 
 .quickplay-screen[data-screen="host"]:is([data-phase="question_reading"], [data-phase="question_media"]) #quickplay-recovery,
@@ -444,8 +440,17 @@
 
 .quickplay-screen.is-fact-view #quickplay-media button {
     position: absolute;
-    bottom: 1rem;
-    right: 1rem;
+    bottom: clamp(5rem, 14dvh, 10rem);
+    right: clamp(1rem, 4vw, 5rem);
+    z-index: 1;
+    padding: .8em 1.5em;
+    font-size: clamp(1.2rem, 2vw, 2rem);
+    box-shadow: 0 3px 16px #0006;
+}
+
+.quickplay-screen.is-fact-view #quickplay-media button.is-ready {
+    outline: .2rem solid var(--color-surface);
+    outline-offset: .2rem;
 }
 
 #quickplay-recovery {
@@ -477,7 +482,7 @@
 
 @media (min-width: 900px) {
     .quickplay-screen[data-phase="question_verdict"] .quickplay-question-layout:has(.quickplay-question-roster) {
-        grid-template-columns: minmax(0, 3fr) minmax(16rem, 1fr);
+        grid-template-columns: minmax(0, 3fr) minmax(19rem, 2fr);
     }
 }
 
@@ -492,7 +497,7 @@
 }
 
 .quickplay-question-roster .quickplay-list {
-    max-height: 12rem;
+    max-height: min(12rem, 26dvh);
     overflow-y: auto;
 }
 
@@ -530,4 +535,125 @@
 
 .quickplay-screen dialog::backdrop {
     background: rgb(0 0 0 / .55);
+}
+
+
+/* В презентации высоту списков задаёт свободное место между шапкой и действиями. */
+.quickplay-screen :is(.quickplay-list, .play-fact, .rankings-table-scroll) {
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+.quickplay-screen[data-phase="question_verdict"] .quickplay-question-roster:only-child {
+    grid-column: 1 / -1;
+}
+
+.quickplay-screen[data-phase="question_verdict"] .quickplay-question-roster .quickplay-list {
+    max-height: 54dvh;
+}
+
+.quickplay-screen .play-fact {
+    margin: 0;
+    max-height: 54dvh;
+    overflow: auto;
+    font-size: clamp(1.25rem, 2.1vw, 2.5rem);
+    line-height: 1.45;
+}
+
+.quickplay-screen .play-fact-title {
+    font-size: 1.15em;
+}
+
+.quickplay-screen .rankings-table-scroll {
+    max-height: 50dvh;
+    overflow: auto;
+}
+
+.quickplay-screen.is-presenting :is(#quickplay-controls, .quickplay-presentation-footer) {
+    flex-shrink: 0;
+}
+
+.quickplay-screen.is-presenting .quickplay-presentation-footer {
+    padding-top: 0;
+}
+
+.quickplay-screen.is-presenting .quickplay-header {
+    max-height: 16dvh;
+    overflow: auto;
+    padding-right: 7rem;
+}
+
+.quickplay-screen.is-presenting .quickplay-header h1 {
+    font-size: clamp(1.5rem, 4dvh, 3rem);
+}
+
+.quickplay-screen.is-presenting #quickplay-prompt {
+    max-height: 24dvh;
+    overflow: auto;
+}
+
+.quickplay-screen.is-presenting[data-phase="question_reading"] #quickplay-prompt {
+    max-height: none;
+    min-height: 0;
+}
+
+.quickplay-screen.is-presenting:not(.is-fact-view) #quickplay-media:has(img, video) {
+    min-height: 0;
+    flex: 1 1 35dvh;
+}
+
+.quickplay-screen.is-presenting #quickplay-stage {
+    min-height: 0;
+    overflow: auto;
+}
+
+.quickplay-screen.is-presenting:not(.is-fact-view):is([data-phase="question_open"], [data-phase="question_verdict"]) #quickplay-stage {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 32dvh;
+    padding: clamp(.4rem, 1.2dvh, 1rem);
+}
+
+.quickplay-screen.is-presenting .quickplay-question-layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+}
+
+.quickplay-screen.is-presenting .quickplay-question-roster,
+.quickplay-screen.is-presenting .quickplay-question-answers {
+    min-height: 0;
+    overflow: auto;
+}
+
+.quickplay-screen.is-presenting .quickplay-question-roster {
+    display: flex;
+    flex-direction: column;
+    padding: clamp(.5rem, 1.5dvh, 1.25rem);
+}
+
+.quickplay-screen.is-presenting .quickplay-question-roster h2 {
+    margin: 0;
+}
+
+.quickplay-screen.is-presenting .quickplay-question-roster .quickplay-list {
+    min-height: 0;
+    margin-bottom: 0;
+}
+
+.quickplay-screen.is-presenting[data-phase="question_verdict"] :is(.quickplay-list, .play-fact) {
+    max-height: none;
+}
+
+.quickplay-screen.is-presenting .play-fact {
+    box-sizing: border-box;
+    height: 100%;
+    padding: clamp(1rem, 3vw, 3rem);
+}
+
+@media (max-width: 899px) {
+    .quickplay-screen.is-presenting .quickplay-question-layout:has(.quickplay-question-answers) {
+        grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    }
 }

@@ -6,6 +6,34 @@ const {run, until} = require('./browser.cjs');
 const button = (page, name) => page.getByRole('button', {name, exact: true});
 const visible = locator => locator.waitFor({state: 'visible'});
 
+async function checkScroll(page, withFact) {
+    const result = await page.evaluate(checkFact => {
+        const root = document.querySelector('#quickplay');
+        const list = root.querySelector('.quickplay-list');
+        const fact = root.querySelector('.play-fact p');
+        const original = fact?.textContent;
+        const copies = Array.from({length: 50}, () => list.firstElementChild.cloneNode(true));
+        list.append(...copies);
+        if (checkFact) fact.textContent = original.repeat(200);
+        const scrolls = node => {
+            node.scrollTop = 100;
+            const moved = node.scrollTop > 0;
+            node.scrollTop = 0;
+            return moved;
+        };
+        const checks = {
+            roster: scrolls(list),
+            fact: !checkFact || scrolls(fact.parentElement),
+            screen: root.scrollHeight <= root.clientHeight + 1,
+            controls: root.querySelector('#quickplay-controls').getBoundingClientRect().bottom <= innerHeight,
+        };
+        copies.forEach(row => row.remove());
+        if (checkFact) fact.textContent = original;
+        return checks;
+    }, withFact);
+    for (const [key, ok] of Object.entries(result)) assert(ok, key);
+}
+
 function observe(page) {
     const trace = {states: [], connections: 0, refreshes: 0, reads: 0};
     page.on('request', request => {
@@ -100,14 +128,18 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     step('question-open');
     await button(host, 'Начать квиз').click();
     for (const guest of [one, two]) {
+        await visible(button(guest.page, 'Готов'));
+        assert.equal(await guest.page.getByText('Описание для проверки готовности').count(), 0);
         await button(guest.page, 'Готов').click();
         await visible(button(guest.page, 'Вы готовы'));
     }
+    await checkScroll(host, false);
     await button(host, 'Начать раунд').click();
     for (const page of [host, one.page, two.page]) {
         await visible(page.locator('#quickplay[data-phase="question_open"]'));
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
+    await checkScroll(host, false);
     const remaining = parseInt(await host.locator('.timer-seconds').textContent(), 10);
     assert(remaining > 0 && remaining <= trace.states.at(-1).round.time_limit_seconds);
     const option = one.page.getByText(correctText, {exact: true});
@@ -185,6 +217,8 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     assert.equal(await restored.locator('#quickplay-score').textContent(), String(verdict.score));
     await button(host, 'Закрыть вопрос').click();
     await button(host, 'Подтвердить').click();
+    pass();
+    step('photo-view');
     await host.waitForFunction(() => document.querySelector('.is-fact-view #quickplay-media img')?.naturalWidth === 480);
     assert.equal(await host.locator('.quickplay-correct-answer, .play-fact:visible, #quickplay-stage:visible').count(), 0);
     await visible(restored.locator('.verdict.is-correct'));
@@ -202,6 +236,13 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     assert(await host.locator('#quickplay.is-presenting #quickplay-media video').count());
     await button(host, 'В комнату').click();
     await visible(host.getByText('Факт только для ведущего'));
+    pass();
+    step('verdict-layout');
+    for (const [width, height] of [[1280, 720], [1920, 1080], [820, 900]]) {
+        await host.setViewportSize({width, height});
+        await checkScroll(host, true);
+    }
+    await host.setViewportSize({width: 1280, height: 800});
     await visible(button(host, 'Далее'));
     await visible(qr);
     assert.equal(await host.locator('.quickplay-correct-answer, #quickplay-media:visible, .quickplay-options').count(), 0);
@@ -212,15 +253,68 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     await visible(host.locator('[data-phase="question_media"] #quickplay-media audio'));
     assert.equal(await host.locator('.quickplay-header:visible, #quickplay-recovery:visible, #quickplay-controls:visible').count(), 0);
     await visible(button(host, 'Закрыть вопрос'));
+    await checkScroll(host, false);
     await button(host, 'Закрыть вопрос').click();
     await button(host, 'Подтвердить').click();
     const audio = host.locator('.is-fact-view #quickplay-media audio');
     await visible(audio);
     assert(await audio.evaluate(node => node.paused));
-    assert.equal(await button(host, 'В комнату').count(), 0);
+    await visible(button(host, 'В комнату'));
     await audio.evaluate(node => node.play());
+    await visible(host.locator('#quickplay-media button.is-ready'));
     await button(host, 'В комнату').click();
     await visible(button(host, 'Далее'));
+    await visible(host.locator('.quickplay-question-roster:only-child'));
+    pass();
+
+    step('video-skip');
+    await button(host, 'Далее').click();
+    await visible(button(host, 'Закрыть вопрос'));
+    const clip = await host.evaluate(async () => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const stream = canvas.captureStream(10);
+        const recorder = new MediaRecorder(stream, {mimeType: 'video/webm'});
+        const data = new Promise(resolve => { recorder.ondataavailable = e => resolve(e.data); });
+        recorder.start();
+        for (let i = 0; i < 12; i++) {
+            ctx.fillRect(i * 10, 0, 10, 10);
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        recorder.stop();
+        stream.getTracks().forEach(track => track.stop());
+        return Array.from(new Uint8Array(await (await data).arrayBuffer()));
+    });
+    let requests = 0;
+    await host.route('**/fact/', route => {
+        requests++;
+        return route.fulfill({contentType: 'video/webm', body: Buffer.from(clip)});
+    });
+    await button(host, 'Закрыть вопрос').click();
+    await button(host, 'Подтвердить').click();
+    const video = host.locator('.is-fact-view video');
+    await visible(video);
+    await video.evaluate(async node => {
+        await node.play();
+        node.pause();
+        await node.requestFullscreen();
+    });
+    await host.evaluate(() => document.exitFullscreen());
+    await visible(button(host, 'В комнату'));
+    await button(host, 'В комнату').click();
+    await visible(host.locator('.is-presenting #quickplay-controls'));
+    assert(await host.evaluate(() => document.fullscreenElement?.id === 'quickplay'));
+    assert.equal(requests, 1);
+    pass();
+
+    step('verdict-reload');
+    await host.reload();
+    await visible(button(host, 'Далее'));
+    assert.equal(await host.locator('#quickplay-media video').count(), 0);
+    await button(host, 'Далее').click();
+    await visible(restored.locator('[data-phase="round_results"]'));
+    await visible(two.page.locator('[data-phase="round_results"]'));
+    assert.equal(requests, 1);
     for (const record of [trace, one.trace, two.trace]) assert(!record.invalid);
     pass();
 });

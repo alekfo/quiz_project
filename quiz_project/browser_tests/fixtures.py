@@ -8,15 +8,17 @@ from PIL import Image
 from quiz_project.testing import make_series, make_user
 
 
-def make_quickplay():
+def make_quickplay(questions=2):
     host = make_user("TestHost")
     host.set_unusable_password()
     host.save(update_fields=["password"])
-    series = make_series(host, title="Проверка Quickplay", rounds=1, questions=2)
+    series = make_series(host, title="Проверка Quickplay", rounds=1, questions=questions)
     return host, series
 
 
 def add_quickplay_media(series):
+    series.description = "Описание для проверки готовности"
+    series.save(update_fields=["description"])
     question = series.rounds.get().questions.get(order=0)
     image = BytesIO()
     Image.new("RGB", (480, 240), "teal").save(image, format="PNG")
@@ -29,7 +31,13 @@ def add_quickplay_media(series):
     audio = (bytes.fromhex("ff fb 90 64") + bytes(413)) * 77
     second.media_kind = second.media_fact_kind = "audio"
     second.media.save("question.mp3", ContentFile(audio), save=False)
+    second.fact = ""
     second.media_fact.save("fact.mp3", ContentFile(audio))
+
+    # Клип создаёт браузер на лету и подставляет в ответ на запрос файла.
+    third = series.rounds.get().questions.get(order=2)
+    third.media_fact_kind = "video"
+    third.media_fact.save("browser-test.mp4", ContentFile(b""))
 
 
 def make_awards(host):

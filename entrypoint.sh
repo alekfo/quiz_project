@@ -14,6 +14,6 @@ done
 echo "Redis ready."
 
 python manage.py migrate --noinput
-python manage.py collectstatic --noinput
+python -m quiz_project.static_release --publish
 
 exec daphne -b 0.0.0.0 -p 8000 quiz_project.asgi:application

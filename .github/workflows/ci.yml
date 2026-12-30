@@ -21,6 +21,10 @@ jobs:
           cache: "pip"
       - run: pip install -r requirements.txt
       - run: python manage.py check
+      - name: Verify release static files and template references
+        run: python -m quiz_project.static_release
+        env:
+          DEBUG: "False"
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test --verbosity=2
 
@@ -40,7 +44,8 @@ jobs:
           script: |
             set -e
             cd /home/alek_fo/quiz_project
-            git pull origin release
+            git pull --ff-only origin release
+            test "$(git rev-parse HEAD)" = "${{ github.sha }}"
             docker compose build --no-cache web
             docker compose up -d
             docker compose exec -T nginx nginx -t

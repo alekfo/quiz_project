@@ -192,8 +192,10 @@ def host_state(room):
             expires_at__gt=timezone.now(),
         ).order_by('expires_at', 'pk').values('id', nickname=F('player__nickname'))
         payload['rejoin_requests'] = list(pending)
-        if room.phase == QuickRoom.Phase.ROUND_READY and room.current_round_index > 0:
-            payload['overall_standings'] = list(_standings(room))
+    if room.phase == QuickRoom.Phase.QUESTION_VERDICT or (
+        room.phase == QuickRoom.Phase.ROUND_READY and room.current_round_index > 0
+    ):
+        payload['overall_standings'] = list(_standings(room))
     if room.phase == QuickRoom.Phase.ROUND_RESULTS:
         payload['round_standings'] = list(_standings(room, round_index=room.current_round_index))
     if room.phase == QuickRoom.Phase.FINISHED:
