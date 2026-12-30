@@ -1,0 +1,16 @@
+{% if not media_url %}
+    {% if is_fact %}
+        {% url 'quizzes:author_fact_media' pk=question_id as media_url %}
+    {% else %}
+        {% url 'quizzes:author_question_media' pk=question_id as media_url %}
+    {% endif %}
+{% endif %}
+<div class="question-media-preview">
+    {% if media_kind == "image" %}
+        <img src="{{ media_url }}" alt="Фото к {% if is_fact %}факту{% else %}вопросу{% endif %}" loading="lazy">
+    {% elif media_kind == "audio" %}
+        <audio src="{{ media_url }}" controls preload="none" aria-label="Аудио к {% if is_fact %}факту{% else %}вопросу{% endif %}"></audio>
+    {% elif media_kind == "video" %}
+        <video src="{{ media_url }}" controls playsinline preload="metadata" aria-label="Видео к {% if is_fact %}факту{% else %}вопросу{% endif %}"></video>
+    {% endif %}
+</div>

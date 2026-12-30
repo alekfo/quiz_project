@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Иконки игроков — Quickplay</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link rel="stylesheet" href="../static/css/quickplay.css">
+    <style>
+        body { padding: var(--space-4); }
+        main { padding: var(--space-5); }
+        .background-choices { margin-block: var(--space-4) 0; }
+        .background-choices legend { margin-bottom: var(--space-3); }
+        .background-options {
+            grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+            gap: var(--space-2);
+        }
+
+        .background-option {
+            display: grid;
+            place-items: center;
+            min-height: 4.5rem;
+        }
+
+        .background-option:has(input:focus-visible) {
+            outline: 2px solid var(--color-accent);
+            outline-offset: 2px;
+        }
+
+        .player-icon {
+            font-size: 2rem;
+            line-height: 1;
+            vertical-align: middle;
+        }
+
+        .player-outline {
+            box-sizing: content-box;
+            width: 2rem;
+            height: 2rem;
+            padding: .25rem;
+            border-radius: 50%;
+            color: var(--icon-color);
+            background: color-mix(in srgb, currentColor 12%, var(--color-surface));
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body>
+    <svg hidden aria-hidden="true">
+        <symbol id="player-fox" viewBox="0 0 24 24"><path d="M3 4l5 4h8l5-4v9l-9 7-9-7V4zm4 8h1m8 0h1m-6 4h2"/></symbol>
+        <symbol id="player-panda" viewBox="0 0 24 24"><path d="M6 8a3 3 0 1 1 3-4m6 0a3 3 0 1 1 3 4M20 13a8 7 0 1 1-16 0 8 7 0 1 1 16 0zM8 12l1 1m6 0 1-1m-5 4h2"/></symbol>
+        <symbol id="player-cat" viewBox="0 0 24 24"><path d="M4 13V5l5 4h6l5-4v8a8 6 0 0 1-16 0zm4 0h1m6 0h1m-5 3h2M2 14l4 1m12 0 4-1"/></symbol>
+        <symbol id="player-dog" viewBox="0 0 24 24"><path d="M8 6h8l5 4-1 6-4-3v4a4 4 0 0 1-8 0v-4l-4 3-1-6 5-4zm1 5h.01M15 11h.01M11 15h2"/></symbol>
+        <symbol id="player-frog" viewBox="0 0 24 24"><path d="M5 10a3 3 0 1 1 5-3h4a3 3 0 1 1 5 3c5 5 1 9-7 9s-12-4-7-9zm2-2h.01M17 8h.01M8 14q4 4 8 0"/></symbol>
+        <symbol id="player-penguin" viewBox="0 0 24 24"><path d="M19 14c0 5-3 7-7 7s-7-2-7-7c0-6 3-11 7-11s7 5 7 11zm-9-4h.01M14 10h.01M11 13l1 1 1-1m-5 7-2 2m10-2 2 2"/></symbol>
+        <symbol id="player-owl" viewBox="0 0 24 24"><path d="M4 4l5 3h6l5-3v8c0 5-3 8-8 8s-8-3-8-8V4zm6 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0zm8 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0zm-7 4 1 2 1-2"/></symbol>
+        <symbol id="player-octopus" viewBox="0 0 24 24"><path d="M6 13V9a6 6 0 0 1 12 0v4m-9-2h.01M15 11h.01M6 13c0 4-2 5-4 4m7-3v3c0 2-1 3-3 3m6-6v8m3-8v3c0 2 1 3 3 3m0-7c0 4 2 5 4 4"/></symbol>
+        <symbol id="player-turtle" viewBox="0 0 24 24"><path d="M4 14a7 7 0 0 1 14 0H4zm14-3 2-2 2 2v3h-4M7 14l-2 4m10-4 2 4M4 14l-2-1m6 1 3-6 3 6"/></symbol>
+        <symbol id="player-butterfly" viewBox="0 0 24 24"><path d="M12 9c-5-7-10-6-10-1 0 3 2 5 6 5-5 2-4 7 0 7 2 0 4-2 4-5m0-6c5-7 10-6 10-1 0 3-2 5-6 5 5 2 4 7 0 7-2 0-4-2-4-5V9m0 0-2-6m2 6 2-6"/></symbol>
+        <symbol id="player-unicorn" viewBox="0 0 24 24"><path d="M6 20v-6l4-5V5l4 3 4-6-1 7 4 5-2 3h-5l-1 3H6zm9-8h.01M8 9l-4 3v6"/></symbol>
+        <symbol id="player-dragon" viewBox="0 0 24 24"><path d="M4 20v-5l5-5-2-5 6 2 3-4 1 6 4 3v4h-7l-4 4H4zm12-8h.01M4 20l5-5m12-1h-4"/></symbol>
+        <symbol id="player-robot" viewBox="0 0 24 24"><path d="M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm7 0V4m-1 0h2M8 12h.01M16 12h.01M8 16h8"/></symbol>
+        <symbol id="player-ghost" viewBox="0 0 24 24"><path d="M4 20V10a8 8 0 0 1 16 0v10l-4-3-4 3-4-3-4 3zm5-9h.01M15 11h.01"/></symbol>
+        <symbol id="player-rocket" viewBox="0 0 24 24"><path d="M9 15l-2-2C9 6 14 3 21 3c0 7-3 12-10 14l-2-2zm-2-2-4 1 1-4 5-2m2 9-1 4 4-1 2-5M6 18l-3 3m13-12h.01"/></symbol>
+        <symbol id="player-planet" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0zM5 10c-3 2-4 4-3 5 2 2 9 0 13-2s8-5 7-6c-1-1-3-1-6 0"/></symbol>
+        <symbol id="player-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l1-8z"/></symbol>
+        <symbol id="player-clover" viewBox="0 0 24 24"><path d="M12 12c-8 1-10-5-6-7 2-1 4 0 6 3 2-3 4-4 6-3 4 2 2 8-6 7zm0 0c-8-1-10 5-6 7 2 1 4 0 6-3 2 3 4 4 6 3 4-2 2-8-6-7zm0 4v6"/></symbol>
+        <symbol id="player-watermelon" viewBox="0 0 24 24"><path d="M3 7h18a9 9 0 0 1-18 0zm2 5h14M8 9h.01M12 10h.01M16 9h.01"/></symbol>
+        <symbol id="player-mushroom" viewBox="0 0 24 24"><path d="M3 13a9 9 0 0 1 18 0H3zm7 0-1 6a3 2 0 0 0 6 0l-1-6M8 9h.01M12 6h.01M16 10h.01"/></symbol>
+    </svg>
+    <main class="quickplay-screen card">
+        <h1>Иконки игроков</h1>
+        <section class="quiz-form" aria-label="Вход в быструю игру">
+            <label for="nickname">Придумайте имя</label>
+            <input id="nickname" value="Саша" maxlength="50">
+            <fieldset class="background-choices">
+                <legend>Эмодзи</legend>
+                <div class="background-options">
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Лиса" aria-label="Лиса" checked>
+                        <span class="player-icon" aria-hidden="true">🦊</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Панда" aria-label="Панда">
+                        <span class="player-icon" aria-hidden="true">🐼</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Кот" aria-label="Кот">
+                        <span class="player-icon" aria-hidden="true">🐱</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Пёс" aria-label="Пёс">
+                        <span class="player-icon" aria-hidden="true">🐶</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Лягушка" aria-label="Лягушка">
+                        <span class="player-icon" aria-hidden="true">🐸</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Пингвин" aria-label="Пингвин">
+                        <span class="player-icon" aria-hidden="true">🐧</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Сова" aria-label="Сова">
+                        <span class="player-icon" aria-hidden="true">🦉</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Осьминог" aria-label="Осьминог">
+                        <span class="player-icon" aria-hidden="true">🐙</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Черепаха" aria-label="Черепаха">
+                        <span class="player-icon" aria-hidden="true">🐢</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Бабочка" aria-label="Бабочка">
+                        <span class="player-icon" aria-hidden="true">🦋</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Единорог" aria-label="Единорог">
+                        <span class="player-icon" aria-hidden="true">🦄</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Дракон" aria-label="Дракон">
+                        <span class="player-icon" aria-hidden="true">🐉</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Робот" aria-label="Робот">
+                        <span class="player-icon" aria-hidden="true">🤖</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Привидение" aria-label="Привидение">
+                        <span class="player-icon" aria-hidden="true">👻</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Ракета" aria-label="Ракета">
+                        <span class="player-icon" aria-hidden="true">🚀</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Планета" aria-label="Планета">
+                        <span class="player-icon" aria-hidden="true">🪐</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Молния" aria-label="Молния">
+                        <span class="player-icon" aria-hidden="true">⚡</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Клевер" aria-label="Клевер">
+                        <span class="player-icon" aria-hidden="true">🍀</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Арбуз" aria-label="Арбуз">
+                        <span class="player-icon" aria-hidden="true">🍉</span>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="icon" value="Гриб" aria-label="Гриб">
+                        <span class="player-icon" aria-hidden="true">🍄</span>
+                    </label>
+                </div>
+            </fieldset>
+        </section>
+        <section aria-labelledby="players-title">
+            <h2 id="players-title">Игроки с эмодзи</h2>
+            <ul class="quickplay-list">
+                <li><span><span class="player-icon" aria-hidden="true">🦊</span> Саша</span></li>
+                <li><span><span class="player-icon" aria-hidden="true">🐙</span> Женя</span></li>
+            </ul>
+        </section>
+        <section aria-label="Контурные иконки в стиле меню">
+            <fieldset class="background-choices">
+                <legend>Контурные иконки в стиле меню</legend>
+                <div class="background-options">
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="fox" aria-label="Лиса" checked>
+                        <svg class="nav-icon player-outline" style="--icon-color: #c55313" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-fox"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="panda" aria-label="Панда">
+                        <svg class="nav-icon player-outline" style="--icon-color: #46536d" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-panda"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="cat" aria-label="Кот">
+                        <svg class="nav-icon player-outline" style="--icon-color: #a84189" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-cat"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="dog" aria-label="Пёс">
+                        <svg class="nav-icon player-outline" style="--icon-color: #94531f" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-dog"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="frog" aria-label="Лягушка">
+                        <svg class="nav-icon player-outline" style="--icon-color: #427d20" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-frog"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="penguin" aria-label="Пингвин">
+                        <svg class="nav-icon player-outline" style="--icon-color: #226193" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-penguin"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="owl" aria-label="Сова">
+                        <svg class="nav-icon player-outline" style="--icon-color: #8e5a36" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-owl"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="octopus" aria-label="Осьминог">
+                        <svg class="nav-icon player-outline" style="--icon-color: #a4379f" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-octopus"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="turtle" aria-label="Черепаха">
+                        <svg class="nav-icon player-outline" style="--icon-color: #23786a" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-turtle"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="butterfly" aria-label="Бабочка">
+                        <svg class="nav-icon player-outline" style="--icon-color: #6748c2" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-butterfly"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="unicorn" aria-label="Единорог">
+                        <svg class="nav-icon player-outline" style="--icon-color: #bc3980" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-unicorn"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="dragon" aria-label="Дракон">
+                        <svg class="nav-icon player-outline" style="--icon-color: #b3433c" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-dragon"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="robot" aria-label="Робот">
+                        <svg class="nav-icon player-outline" style="--icon-color: #426b8b" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-robot"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="ghost" aria-label="Привидение">
+                        <svg class="nav-icon player-outline" style="--icon-color: #5863ab" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-ghost"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="rocket" aria-label="Ракета">
+                        <svg class="nav-icon player-outline" style="--icon-color: #b34b27" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-rocket"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="planet" aria-label="Планета">
+                        <svg class="nav-icon player-outline" style="--icon-color: #6953b7" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-planet"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="bolt" aria-label="Молния">
+                        <svg class="nav-icon player-outline" style="--icon-color: #9c6200" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-bolt"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="clover" aria-label="Клевер">
+                        <svg class="nav-icon player-outline" style="--icon-color: #257442" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-clover"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="watermelon" aria-label="Арбуз">
+                        <svg class="nav-icon player-outline" style="--icon-color: #b33052" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-watermelon"/></svg>
+                    </label>
+                    <label class="background-option">
+                        <input class="visually-hidden" type="radio" name="outline-icon" value="mushroom" aria-label="Гриб">
+                        <svg class="nav-icon player-outline" style="--icon-color: #ab473d" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-mushroom"/></svg>
+                    </label>
+                </div>
+            </fieldset>
+        </section>
+        <section aria-labelledby="outline-players-title">
+            <h2 id="outline-players-title">Игроки с контурными иконками</h2>
+            <ul class="quickplay-list">
+                <li><span><svg class="nav-icon player-outline" style="--icon-color: #c55313" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-fox"/></svg> Саша</span></li>
+                <li><span><svg class="nav-icon player-outline" style="--icon-color: #a4379f" viewBox="0 0 24 24" aria-hidden="true"><use href="#player-octopus"/></svg> Женя</span></li>
+            </ul>
+        </section>
+    </main>
+</body>
+</html>

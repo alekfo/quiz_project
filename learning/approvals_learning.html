@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Кто разрешает правку? · QuizCrowd</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172b30;--muted:#52666c;--paper:#fffefa;--page:#eff2ed;--line:#cbd9d3;--accent:#116b61;--wash:#e0f3ea;--screen:#182832;--lit:#294555;--pad:clamp(16px,3vw,34px);color-scheme:light}
+:root.dark{color-scheme:dark;--ink:#f0f3e8;--muted:#b0c1c2;--paper:#1b292e;--page:#101b20;--line:#3a5054;--accent:#81e1bf;--wash:#254239;--screen:#101a24}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.58 system-ui,sans-serif;overflow-wrap:anywhere}
+main{width:min(1170px,94%);margin:auto;padding:24px 0 56px}
+header,.row,.actions,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:18px;border-bottom:1px solid var(--line)}.brand{font-weight:760;letter-spacing:-.03em}.brand span,a,.eyebrow{color:var(--accent)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.055em;line-height:1.04;margin:32px 0 14px}
+h2{font:normal clamp(27px,3vw,38px)/1.12 Georgia,serif;letter-spacing:-.025em}
+p,footer{color:var(--muted)}p{max-width:76ch}button,select{font:600 14px system-ui;color:inherit;min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 14px;cursor:pointer;max-width:100%}
+button:disabled{opacity:.5;cursor:default}button:hover:enabled,summary:hover{box-shadow:inset 0 0 0 1px currentColor}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.primary{background:var(--accent);color:var(--paper);border-color:transparent}
+nav{margin:22px 0 10px}progress{width:100%;height:6px;accent-color:var(--accent);display:block;margin-bottom:18px}
+.lesson,.box{background:var(--paper);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 10px 24px #172b3006}
+.lesson{display:grid;grid-template-columns:1fr 1.15fr}.lesson>*,label{min-width:0}
+.copy,.editor,.box{padding:var(--pad);display:flex;flex-direction:column;gap:16px}
+.box{margin:20px 0}.eyebrow,.filename,.watch,.meter{font:600 13px/1.55 Consolas,monospace}
+.eyebrow{letter-spacing:.04em}.meter{color:var(--muted)}
+.actions{margin-top:auto;justify-content:flex-start}.editor,pre{background:var(--screen);color:#e6edf2}
+.editor{justify-content:center;gap:18px}.filename{color:#aac4d0}.source{max-height:405px;overflow:auto;counter-reset:line}
+.source button{display:block;text-align:left;width:100%;background:transparent;color:inherit;border:none;border-left:3px solid transparent;font:15px/1.6 Consolas,monospace;padding:6px 6px 6px 38px;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;min-height:36px;border-radius:0}
+.source button:focus-visible{outline:2px solid #efa;outline-offset:-3px}
+.source button:before{counter-increment:line;content:counter(line);position:absolute;left:8px;color:#99b2bf}
+.source .active{border-color:#7be8c7;background:var(--lit)}.source b{color:#90e2d3;font-weight:400}.source i{color:#f3cc94;font-style:normal}
+.watch{border-top:1px solid #536571;padding-top:13px;color:#a6f2d6;min-height:82px}
+details{border-top:1px solid var(--line);padding-top:8px}summary{cursor:pointer;padding:9px 5px;font-weight:650;border-radius:6px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border-radius:12px;font:14px/1.65 Consolas,monospace;max-height:480px;overflow:auto}
+label{display:grid;gap:5px;font-size:14px;font-weight:650;flex:1 1 200px}output{display:block;padding:15px;background:var(--wash);border-radius:12px}
+footer{font-size:14px;margin-top:24px}
+@media(max-width:780px){.lesson{grid-template-columns:1fr}.actions{gap:7px}button{padding-inline:10px}.editor{padding:16px 12px}.source button{font-size:13px}nav select{width:100%}.row{align-items:stretch}h1{margin-top:19px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">QuizCrowd <span>/ Практикум</span></div><div class="row"><button id="theme">Тёмная тема</button></div></header>
+<h1>Кто разрешает правку?</h1>
+<p>Пройди путь от одной изменённой строки до решения владельца. Выбирай главу и разбирай пример по строкам.</p>
+<nav aria-label="Навигация по главам"><select id="chapter" aria-label="Оглавление"></select><span class="meter" id="meter"></span></nav>
+<progress id="progress" aria-label="Положение в уроке"></progress>
+<section class="lesson" aria-labelledby="heading">
+<div class="copy"><div class="eyebrow" id="number"></div><h2 id="heading"></h2><p id="description"></p>
+<div class="actions"><button id="prev">← Назад</button><button class="primary" id="next">Дальше →</button><button id="restart">Сначала</button></div></div>
+<div class="editor"><div class="filename" id="file"></div><div class="source" id="code"></div><div id="note" class="watch" aria-live="polite"></div></div>
+</section>
+<section class="box"><div class="eyebrow">ПРАКТИКА / БЕЗ ИСПОЛНЕНИЯ КОМАНД</div><h2>Чьё решение нужно?</h2>
+<p>Представь, что план уже утверждён. Какие действия всё равно требуют вмешательства?</p><div class="row"><label id="actor">Профиль<select id="role"></select></label><label>Сценарий<select id="example"></select></label><button class="primary" id="check">Проверить</button></div><output id="result">Выбери пример и сначала предположи результат.</output></section>
+<section class="box"><h2>Как читать запрос доступа</h2><p>Перед подтверждением сверяй назначение и границы операции.</p><details><summary>1 · Что именно выполнится?</summary><p>Сравни программу, аргументы, каталог и цель с согласованным планом. Просмотр diff даёт возможность оценить изменения, но не запускает тесты.</p></details><details><summary>2 · Где и как долго?</summary><p>Если нужен один каталог, проверь, что запрос не охватывает весь диск. Разовая операция обычно предпочтительнее бессрочного разрешения произвольной оболочке. Проверь, какие варианты предоставляет клиент.</p></details><details><summary>3 · Что произойдёт при отказе?</summary><p>Работа, зависящая от разрешения, приостанавливается. Остальные части можно закончить в прежних границах. Не следует выключать защиту для прохождения проверки.</p></details><details><summary>4 · Как отличить подтверждение от уведомления?</summary><p>Подтверждение приостанавливает действие до решения. Уведомление сообщает о результате. В проекте Telegram сообщение о статусе не должно разрешать публикацию, повторять старую операцию или исполняться как команда.</p></details></section>
+<footer><a href="hooks_learning.html">К уроку о хуках ↗</a><a href="https://developers.openai.com/codex/app-server" target="_blank" rel="noopener">Документация OpenAI ↗</a><span>24.12.2026 · Автономное издание</span></footer>
+</main>
+<script>
+'use strict';
+const chapters=[
+  [
+    "01 / Одна правка",
+    "Из чего состоит патч",
+    "Представь, что автору поручили отсортировать вопросы. Слева в редакторе обычно видны номера строк. Сам патч ищет контекст и старый текст. Строка с минусом должна совпасть с исходником. Плюс задаёт замену. Вызов apply_patch сам по себе ничего не коммитит.",
+    "apply_patch",
+    "*** Begin Patch\n*** Update File: quizzes/views.py\n@@\n def get_questions():\n-    return Question.objects.all()\n+    return Question.objects.order_by(\"order\")\n*** End Patch",
+    [
+      "Граница операции. Один патч может затронуть несколько файлов.",
+      "Указана цель. В нашем проекте views.py относится к роли backend.",
+      "Начало участка изменения. В этом формате номера строк не обязательны.",
+      "Пробел в начале сохраняет контекст функции.",
+      "Старое значение удаляется только при совпадении.",
+      "Новая строка будет добавлена. Проверь, что order есть в модели.",
+      "Конец патча. До применения проверяются все цели."
+    ]
+  ],
+  [
+    "02 / Операции",
+    "Создать, перенести, удалить",
+    "В патче Add File все строки нового файла помечены плюсом. Move to указывается сразу после Update File. Защита проверяет и старое, и новое расположение. Удаление имеет самостоятельные последствия и может потребовать отдельного согласования.",
+    "Фрагменты синтаксиса",
+    "*** Add File: plans/example.md\n+# Проверка\n*** Update File: plans/old.md\n*** Move to: plans/new.md\n@@\n-Черновик\n+Готово\n*** Delete File: plans/obsolete.md",
+    [
+      "Создание нового пути.",
+      "Плюс не попадёт в файл.",
+      "Исходное расположение.",
+      "Переименование с переносом. Оба пути обязаны соответствовать роли.",
+      "Начинается изменяемый участок.",
+      "Ожидаемая строка.",
+      "Её замена.",
+      "Удаление целого файла. Образец показан без выполнения."
+    ]
+  ],
+  [
+    "03 / Контроль",
+    "Почему у нас виден diff",
+    "Изменение через apply_patch можно разобрать до записи. Скрипт PowerShell или Python способен вычислять имена файлов и менять их во время выполнения. Поэтому проект ограничивает команды и отдельно проверяет цели патча. Эти проверки не доказывают корректность написанного кода. Для этого нужны ревью и тесты.",
+    "QA · смешанный патч",
+    "*** Begin Patch\n*** Update File: quizzes/tests.py\n@@\n-old\n+new\n*** Update File: .codex/hooks.json\n@@\n-old\n+new\n*** End Patch",
+    [
+      "Проверяем все файлы до передачи патча инструменту.",
+      "QA вправе менять назначенный файл тестов.",
+      "Контекст.",
+      "Удаление строки.",
+      "Добавление строки.",
+      "Защищённый файл. Хук отклоняет весь вызов, включая правку тестов.",
+      "Этот участок уже не будет применён.",
+      "Старое значение останется.",
+      "Новое значение не записывается.",
+      "Нужно вернуть автору задачу в согласованных границах."
+    ]
+  ],
+  [
+    "04 / Пять уровней",
+    "Почему я снова вижу окно?",
+    "Утверждение плана выражает твоё намерение. Технический доступ определяется отдельно. Схема показывает уровни ответственности, а не строгую последовательность внутренних вызовов. Разрешение на предыдущую команду не всегда действует на следующую.",
+    "Карта решений",
+    "1  Владелец и AGENTS.md\n2  PreToolUse\n3  Политика клиента\n4  Sandbox\n5  ОС и средства защиты",
+    [
+      "Ты согласуешь объём, дизайн и риски. Инструкция сама по себе не выдаёт системных прав.",
+      "Хук проверяет аргументы и может вернуть deny. Пустой вывод оставляет решение клиенту.",
+      "Режим подтверждений определяет, будет ли показан запрос. Политика организации может дополнительно ограничить доступ.",
+      "workspace-write обычно допускает запись в рабочее дерево. .git, .codex и .agents в нашем окружении защищены отдельно. Сеть ограничена.",
+      "Разрешения файловой системы и антивирус действуют независимо. Подтверждение Codex не отключает их."
+    ]
+  ],
+  [
+    "05 / Исключения",
+    "Оставить рутину команде",
+    "Для незнакомого действия сначала выясни цель, область доступа и последствия. Для разовой задачи выбирай разовое одобрение конкретной операции. Не выдавай универсальное разрешение на интерпретатор Python или оболочку только ради одного теста.",
+    "Рабочий сценарий",
+    "A  Просмотр diff и тесты\nБ  Новая зависимость\nВ  Изменение доступа\nГ  Чужая роль",
+    [
+      "В рамках задания выполняются автоматически, если хватает текущих технических прав.",
+      "Решение владельца. Согласовать назначение и цену поддержки, затем проверить доступ к сети.",
+      "Защищённые файлы после включения правил меняет владелец. PreToolUse не может гарантированно вызвать окно через ask.",
+      "Отклонение. Не пересылай запрещённую операцию другому инструменту."
+    ]
+  ],
+  [
+    "06 / Практика",
+    "Когда песочница мешает тесту",
+    "В QuizCrowd после Repair штатный тест Django остановился до первого теста при обращении к каталогу кэша. Временный LocMemCache в тестовом процессе позволил проверить 419 тестов без изменения рабочего кэша. В другой проверке Chrome не создал страницу в песочнице. Понадобилось отдельное разрешение.",
+    "Раздельные процессы",
+    "PowerShell → Python → Django\nPowerShell → Node.js → Playwright → Chrome\nChrome → HTTP / WebSocket → Django",
+    [
+      "У Django отдельная тестовая БД. Для WebSocket нужен ASGI. Нельзя использовать рабочий сервер владельца.",
+      "У браузерного сценария собственный процесс. Хук на Python завершается до запуска команды Node.js.",
+      "Для автономных учебников HTTP не нужен. При проверке игры разрешай только адрес изолированного сервера. Причина срабатывания антивируса на прежнюю цепочку не доказана."
+    ]
+  ],
+  [
+    "07 / App Server",
+    "Кто принимает запрос",
+    "App Server может обратиться к программе-клиенту с запросом разрешения. Это отдельный протокол. Событие PermissionRequest даёт хуку возможность вмешаться в уже возникший запрос. Оно не создаёт запрос для каждого вызова. Набор решений зависит от клиента.",
+    "Запросы сервера",
+    "item/commandExecution/requestApproval\nitem/fileChange/requestApproval\nitem/permissions/requestApproval",
+    [
+      "Сверяются идентификаторы хода, рабочая директория, причина и команда, если они переданы. Выбирают из доступных решений.",
+      "Для файловой операции проверяются конкретные изменения и область записи. Сам показ diff не равен одобрению.",
+      "Запрос доступа к файловой системе или сети. Давать только необходимые права и на ограниченный срок."
+    ]
+  ],
+  [
+    "08 / Будущий Telegram",
+    "Сколько будет уведомлений?",
+    "Это проект этапов 11–12. Сейчас бот не подключён и Git доступен только на чтение. В штатном будущем сценарии достаточно трёх решений и одного итогового уведомления. Новые риски, сбои или выбор дизайна добавят вопросы. На первом этапе бот сможет только принять задачу и показать ответ.",
+    "Задача № 147 · пример",
+    "① Утвердить план\n   Разработка → QA → ревью → проверка\n② Commit + push + PR\n③ Merge → автоматический dev\n✓ Получить итог",
+    [
+      "Владелец определяет рамки задачи. Сервис сверяет личный чат и ID пользователя.",
+      "Обычный прогресс можно узнать по запросу. Не каждую команду надо отправлять в Telegram.",
+      "Подтверждение №1 связано с конкретными файлами, версией плана, базой и ветками. Повторная кнопка не должна дублировать публикацию.",
+      "Подтверждение №2 относится к проверенному SHA вершины PR. Проверяются CI, конфликты и резервная копия при миграциях. При смене SHA требуется новое решение.",
+      "Сверяем фактическую ревизию после слияния и здоровье dev. Просроченные кнопки, посторонние пользователи и операции prod отклоняются."
+    ]
+  ]
+];
+const examples=[
+  [
+    "Прочитать git diff",
+    "Обычно автоматически",
+    "Чтение Git допустимо для всех профилей. Песочница и правила клиента по-прежнему действуют."
+  ],
+  [
+    "Обновить согласованный views.py",
+    "Обычно автоматически",
+    "Автор backend передаёт патч в пределах плана. Это ещё не коммит и не публикация."
+  ],
+  [
+    "Reviewer меняет views.py",
+    "Запрет роли",
+    "Вернуть замечание автору. Сам проверяющий работает только на чтение."
+  ],
+  [
+    "Chrome просит выход из песочницы",
+    "Проверить технический запрос",
+    "Проверь причину, точную команду и охват. Если без этого не обойтись, одобри только согласованный запуск."
+  ],
+  [
+    "Подключить платный сервис",
+    "Решает владелец",
+    "Обсуди цену и альтернативы до подключения. Наличие доступа к сети не является согласием на расходы."
+  ],
+  [
+    "Изменить permissions.toml",
+    "Требуется владелец",
+    "Нет надёжного ask у PreToolUse. Изменения защиты вносит владелец после обсуждения diff."
+  ],
+  [
+    "Нажать Merge для старого SHA",
+    "Отклонить устаревшее подтверждение",
+    "В проектируемой системе надо заново проверить новую версию PR и получить отдельное решение."
+  ],
+  [
+    "Подтвердить push в текущей конфигурации",
+    "Остановиться",
+    "Публикация через агентов пока не включена. Этапы Git и Telegram ещё впереди."
+  ]
+];
+const roles=[];
+const $=id=>document.getElementById(id);
+let chapter=0,line=0;
+const addOptions=(id,items)=>items.forEach((value,i)=>$(id).add(new Option(value,i)));
+addOptions('chapter',chapters.map((c,i)=>(i+1)+' · '+c[1]));
+addOptions('role',roles);
+addOptions('example',examples.map(x=>x[0]));
+if(!roles.length)$('actor').style.display='none';
+function render(){
+ const [n,title,copy,file,src,notes]=chapters[chapter];
+ $('chapter').value=chapter;$('heading').textContent=title;$('description').textContent=copy;
+ $('file').textContent=file;$('number').textContent=n;$('note').textContent=notes[line];
+ $('meter').textContent='Глава '+(chapter+1)+' / '+chapters.length+' · Шаг '+(line+1)+' / '+notes.length;
+ $('progress').max=chapters.length;$('progress').value=chapter+(line+1)/notes.length;
+ if(!chapter&&!line&&document.activeElement===$('prev'))$('next').focus();
+ $('prev').disabled=!chapter&&!line;
+ $('next').textContent=line+1<notes.length?'Дальше →':chapter+1<chapters.length?'Следующая глава →':'К началу ↺';
+ const code=$('code');code.replaceChildren();
+ src.split('\n').forEach((text,i)=>{
+  const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Строка '+(i+1)+' '+text);
+  for(const token of text.split(/("[^"]*"|\b(?:return|def|if|for|in|not|None|try|except|import|and|or|true|false)\b)/g)){
+   const t=document.createElement(token.startsWith('"')?'i':/^[a-zA-Z]+$/.test(token)?'b':'span');
+   t.textContent=token;b.append(t);
+  }
+  if(i===line){b.className='active';b.setAttribute('aria-current','step')}
+  b.onclick=()=>{line=i;render();code.children[i].focus({preventScroll:true})};
+  code.append(b);
+ });
+ const target=code.children[line],box=code.getBoundingClientRect(),at=target.getBoundingClientRect();
+ if(at.top<box.top||at.bottom>box.bottom)code.scrollTop+=at.top-box.top-40;
+}
+$('chapter').onchange=e=>{chapter=Number(e.target.value);line=0;render()};
+$('next').onclick=()=>{if(++line===chapters[chapter][5].length){chapter=(chapter+1)%chapters.length;line=0}render()};
+$('prev').onclick=()=>{if(line)line--;else if(chapter)line=chapters[--chapter][5].length-1;render()};
+$('restart').onclick=()=>{line=0;render()};
+$('theme').onclick=()=>{const d=document.documentElement.classList.toggle('dark');$('theme').textContent=d?'Светлая тема':'Тёмная тема'};
+$('example').onchange=$('role').onchange=()=>{$('result').textContent='Сценарий изменён. Проверь свой прогноз.'};
+$('check').onclick=()=>{
+ const [name,answer,reason,pass]=examples[Number($('example').value)];
+ const actor=roles[Number($('role').value)];
+ $('result').textContent=actor?actor+' → '+answer+' → '+(pass.includes(actor)?'Хук пропускает к проверкам клиента. ':'Хук отклоняет вызов. ')+reason:answer+'. '+reason;
+};
+render();
+</script>
+</body></html>

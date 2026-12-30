@@ -10,6 +10,7 @@ from django.http import Http404, HttpResponse, HttpRequest
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET, require_POST
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from django.db.models import F
@@ -18,6 +19,7 @@ from django.contrib.auth import get_user_model
 from .models import GenerationRequest
 from .forms import GenerationRequestFormWithSeries_id, GenerationRequestForm, QuestionFormSet
 from .prompts import generate_quiz_questions
+from quizzes.limits import MAX_QUESTIONS_PER_ROUND, MAX_ROUNDS_PER_SERIES, ROUND_LIMIT_MESSAGE
 from quizzes.models import QuizSeries, Category
 from quizzes.services import create_quiz_from_any_data
 
@@ -56,7 +58,6 @@ def _index_url(gen_request: GenerationRequest) -> str:
 def _review_context(gen_request: GenerationRequest, formset) -> dict:
     """Общий контекст temp_ai_quiz.html для review() и для save() с невалидным formset'ом."""
     return {
-        "res": gen_request.result,   # сырые данные для "шапки" (тема, уровень и т.д.)
         "formset": formset,          # редактируемые пользователем вопросы
         "gen_request": gen_request,  # по gen_request.pk строятся адреса save/discard
         "series_id": gen_request.series_id,
@@ -66,7 +67,7 @@ def _questions_to_initial(questions: list[dict]) -> list[dict]:
     """
     Адаптер между форматом ответа Claude и форматом, который ожидает QuestionForm.
 
-    Claude (см. prompts.generate_quiz_questions) возвращает вопрос так:
+    AI (см. prompts.generate_quiz_questions) возвращает вопрос так:
         {"question": "...", "options": ["a", "b", "c", "d"],
          "correct_answer_index": "..", "fact": "..."}
 
@@ -116,9 +117,26 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
       2. дневной лимит;
       3. только потом форма / запрос к Claude.
     """
+
     series = None
     if series_id:
         series = get_object_or_404(QuizSeries, pk=series_id, user=request.user)
+        if series.rounds.count() >= MAX_ROUNDS_PER_SERIES:
+            if request.method == "POST":
+                logger.info(
+                    "Запуск AI-генерации отклонён по лимиту раундов: пользователь=%s, квиз=%s",
+                    request.user.pk, series.pk,
+                )
+            messages.error(request, ROUND_LIMIT_MESSAGE)
+            return redirect("quizzes:quizzes_details", pk=series.pk)
+
+    # проверям подтверждение лимита
+    if not request.user.email_confirmed:
+        logger.warning("Email not confirmed for user=%s, ai_generation rejected", request.user.username)
+        messages.error(request, 'Для использования функции AI-генерации необходимо подтвердить Email')
+        if series:
+            return redirect("quizzes:quizzes_details", pk=series.pk)
+        return redirect("quizzes:menu")
 
     active_request = GenerationRequest.objects.filter(
         user=request.user, status__in=["in_progress", "completed"]
@@ -137,6 +155,8 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
         user=request.user,
         created_at__date=timezone.localdate(),
     ).exclude(status="failed").count()
+
+    #проверям непревышение дневного лимита
     if generated_today >= request.user.ai_quizzes_limit_per_day:
         logger.warning("Daily limit reached for user=%s (%d/%d)", request.user.username, generated_today, request.user.ai_quizzes_limit_per_day)
         messages.error(request, 'Дневной лимит ai-генераций исчерпан. Возвращайтесь завтра.')
@@ -151,7 +171,14 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
 
     if request.method == "POST":
         form = form_class(request.POST)
-        if form.is_valid():
+        is_valid = form.is_valid()
+        if not is_valid:
+            logger.info(
+                "Форма AI-генерации отклонена: пользователь=%s, квиз=%s, поля с ошибками=%s",
+                request.user.pk, series_id, list(form.errors),
+            )
+        if is_valid:
+
             if series:
                 title = series.title
                 category = series.category_id
@@ -166,11 +193,12 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
             instruction_data = {
                 "quiz_title": title,
                 "quiz_category": Category.objects.get(pk=category).title,
-                "quiz_subject": form.cleaned_data.get("subject", ""),
-                "quiz_questions": form.cleaned_data.get("questions"),
-                "quiz_level": form.cleaned_data.get("level", ""),
-                "quiz_audience": form.cleaned_data.get("audience", ""),
-                "question_style": form.cleaned_data.get("style", ""),
+                "round_subject": form.cleaned_data.get("subject", ""),
+                "round_description_for_ai": form.cleaned_data.get("round_description_for_ai", ""),
+                "round_questions": form.cleaned_data.get("questions"),
+                "round_level": form.cleaned_data.get("level", ""),
+                "round_audience": form.cleaned_data.get("audience", ""),
+                "round_style": form.cleaned_data.get("style", ""),
             }
             # Запись создаётся ДО вызова Claude и сразу коммитится (отдельный atomic -
             # чтобы IntegrityError не ломал внешнюю транзакцию): с этого момента её
@@ -182,15 +210,17 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
                         user=request.user,
                         title=title,
                         description=description,
-                        subject=instruction_data.get("quiz_subject", ""),
+                        subject=instruction_data.get("round_subject", ""),
+                        round_description_for_ai=instruction_data.get("round_description_for_ai", ""),
                         category_id=category,
                         series=series,
-                        questions=instruction_data.get("quiz_questions", 0),
-                        level=instruction_data.get("quiz_level", ""),
-                        audience=instruction_data.get("quiz_audience", ""),
-                        style=instruction_data.get("question_style", ""),
+                        questions=instruction_data.get("round_questions", 0),
+                        level=instruction_data.get("round_level", ""),
+                        audience=instruction_data.get("round_audience", ""),
+                        style=instruction_data.get("round_style", ""),
                         time_limit_seconds=form.cleaned_data.get("time_limit_seconds", 50),
                         points_per_correct=form.cleaned_data.get("points_per_correct", 1),
+                        dynamic_scoring_mode=form.cleaned_data.get("dynamic_scoring_mode", False),
                         status="in_progress",
                         quiz_status=quiz_status
                     )
@@ -204,6 +234,8 @@ def index(request: HttpRequest, series_id=None) -> HttpResponse:
                 res = generate_quiz_questions(instruction_data)
                 if not isinstance(res, dict) or not res.get("questions"):
                     raise RuntimeError("Claude returned a response without questions")
+                if len(res["questions"]) > MAX_QUESTIONS_PER_ROUND:
+                    raise RuntimeError("Claude returned too many questions")
             except (requests.RequestException, RuntimeError, json.JSONDecodeError) as e:
                 logger.warning("Claude generation failed: %s", e)
                 new_gen_request.status = "failed"
@@ -329,7 +361,14 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
         if not formset.is_valid():
             # Рендерим ту же страницу с bound-формсетом: правки пользователя и
             # ошибки остаются на экране, генерация не теряется.
-            messages.error(request, "Проверьте вопросы: не все поля заполнены корректно.")
+            errors = formset.non_form_errors()
+            logger.info(
+                "Форма AI-раунда отклонена: пользователь=%s, квиз=%s, генерация=%s, "
+                "общих ошибок набора вопросов=%s, ошибки полей по вопросам=%s",
+                request.user.pk, series_id, gen_request.pk, len(errors),
+                {index: list(fields) for index, fields in enumerate(formset.errors, start=1) if fields},
+            )
+            messages.error(request, errors[0] if errors else "Проверьте вопросы: не все поля заполнены корректно.")
             return render(request, "ai_generator/temp_ai_quiz.html", context=_review_context(gen_request, formset))
 
         # formset итерируется как список форм. f.cleaned_data - это уже
@@ -351,16 +390,22 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
                 # индекс списка options
                 "correct_index": int(f.cleaned_data["correct_index"]),
             })
-        with transaction.atomic():
-            # UPDATE с условием по статусу вместо gen_request.save(): из двух
-            # одновременных POST (двойной клик, две вкладки) строку обновит только
-            # один - второй дождётся его коммита, получит 0 строк и раунд не создаст.
-            updated = GenerationRequest.objects.filter(
-                pk=gen_request.pk, status="completed"
-            ).update(status="saved")
-            if not updated:
-                raise Http404
-            quiz = create_quiz_from_any_data(gen_request, questions_data, series_id)
+        try:
+            with transaction.atomic():
+                # Условное обновление защищает от двойного сохранения.
+                updated = GenerationRequest.objects.filter(
+                    pk=gen_request.pk, status="completed"
+                ).update(status="saved")
+                if not updated:
+                    raise Http404
+                quiz = create_quiz_from_any_data(gen_request, questions_data, series_id)
+        except ValidationError as exc:
+            logger.info(
+                "AI-раунд не сохранён: пользователь=%s, квиз=%s, генерация=%s, причина=%r",
+                request.user.pk, series_id, gen_request.pk, exc.messages[0],
+            )
+            messages.error(request, exc.messages[0])
+            return render(request, "ai_generator/temp_ai_quiz.html", context=_review_context(gen_request, formset))
         # Редирект зависит от того, с чем мы имели дело - тем же способом,
         # что и в quizzes.views.QuizCreateView.get_success_url: если это
         # был новый раунд в уже существующей серии - возвращаемся на страницу
@@ -369,12 +414,13 @@ def save(request: HttpRequest, pk: int) -> HttpResponse:
         if series_id:
             url = reverse("quizzes:quizzes_details", kwargs={"pk": series_id})
             success_info = "Новый раунд успешно создан"
-            logger.info("Пользователь %s добавил раунд №%s в квиз №%s", request.user.username, quiz.pk, quiz.series)
         else:
             url = reverse("quizzes:quizzes_preview", kwargs={"pk": quiz.series_id})
             success_info = "Новый квиз успешно создан"
-            logger.info("Пользователь %s сохранил серию №%s и квиз №%s в базу", request.user.username, quiz.series,
-                        quiz.pk)
+        transaction.on_commit(lambda: logger.info(
+            "AI-раунд сохранён: пользователь=%s, квиз=%s, раунд=%s, генерация=%s, вопросов=%s",
+            request.user.pk, quiz.series_id, quiz.pk, gen_request.pk, len(questions_data),
+        ))
         messages.success(request, success_info)
         return redirect(url)
 

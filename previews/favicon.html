@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuizCrowd · Значки вкладки</title>
+  <link rel="icon" href="favicon/q.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../static/css/main.css">
+  <link rel="stylesheet" href="favicon/style.css">
+</head>
+<body>
+<main>
+  <span class="logo">Quiz<span>Crowd</span></span>
+  <h1>Значок вкладки</h1>
+  <p>Выберите вариант, чтобы увидеть его на вкладке этой страницы. В карточках показаны размеры 96, 32 и 16 пикселей.</p>
+  <div class="grid">
+    <button class="card" type="button" aria-pressed="true">
+      <strong>01 · Фирменная Q</strong>
+      <span class="sizes"><img src="favicon/q.svg" width="96" alt=""><img src="favicon/q.svg" width="32" alt=""></span>
+      <span class="sample light"><img src="favicon/q.svg" width="16" alt=""><span>QuizCrowd</span>×</span>
+      <span class="sample night"><img src="favicon/q.svg" width="16" alt=""><span>Путешествие вокруг света — QuizCrowd</span>×</span>
+      <span class="note">Чёткий силуэт. Связь с викториной видна по названию.</span>
+    </button>
+    <button class="card" type="button" aria-pressed="false">
+      <strong>02 · Вопрос в чате</strong>
+      <span class="sizes"><img src="favicon/bubble.svg" width="96" alt=""><img src="favicon/bubble.svg" width="32" alt=""></span>
+      <span class="sample light"><img src="favicon/bubble.svg" width="16" alt=""><span>QuizCrowd</span>×</span>
+      <span class="sample night"><img src="favicon/bubble.svg" width="16" alt=""><span>Путешествие вокруг света — QuizCrowd</span>×</span>
+      <span class="note">Объединяет вопрос и общение. Знакомый, но распространённый символ.</span>
+    </button>
+    <button class="card" type="button" aria-pressed="false">
+      <strong>03 · Команда</strong>
+      <span class="sizes"><img src="favicon/people.svg" width="96" alt=""><img src="favicon/people.svg" width="32" alt=""></span>
+      <span class="sample light"><img src="favicon/people.svg" width="16" alt=""><span>QuizCrowd</span>×</span>
+      <span class="sample night"><img src="favicon/people.svg" width="16" alt=""><span>Путешествие вокруг света — QuizCrowd</span>×</span>
+      <span class="note">Три игрока подчёркивают совместную игру. В миниатюре лица становятся точками.</span>
+    </button>
+    <button class="card" type="button" aria-pressed="false">
+      <strong>04 · Верный ответ</strong>
+      <span class="sizes"><img src="favicon/tick.svg" width="96" alt=""><img src="favicon/tick.svg" width="32" alt=""></span>
+      <span class="sample light"><img src="favicon/tick.svg" width="16" alt=""><span>QuizCrowd</span>×</span>
+      <span class="sample night"><img src="favicon/tick.svg" width="16" alt=""><span>Путешествие вокруг света — QuizCrowd</span>×</span>
+      <span class="note">Галочка встроена в Q. На маленьком размере виден прежде всего правильный ответ.</span>
+    </button>
+    <button class="card" type="button" aria-pressed="false">
+      <strong>05 · Карточки квиза</strong>
+      <span class="sizes"><img src="favicon/cards.svg" width="96" alt=""><img src="favicon/cards.svg" width="32" alt=""></span>
+      <span class="sample light"><img src="favicon/cards.svg" width="16" alt=""><span>QuizCrowd</span>×</span>
+      <span class="sample night"><img src="favicon/cards.svg" width="16" alt=""><span>Путешествие вокруг света — QuizCrowd</span>×</span>
+      <span class="note">Напоминают колоду вопросов. Детали лучше видны от 32 пикселей.</span>
+    </button>
+    <button class="card" type="button" aria-pressed="false">
+      <strong>06 · Блиц</strong>
+      <span class="sizes"><img src="favicon/bolt.svg" width="96" alt=""><img src="favicon/bolt.svg" width="32" alt=""></span>
+      <span class="sample light"><img src="favicon/bolt.svg" width="16" alt=""><span>QuizCrowd</span>×</span>
+      <span class="sample night"><img src="favicon/bolt.svg" width="16" alt=""><span>Путешествие вокруг света — QuizCrowd</span>×</span>
+      <span class="note">Контрастная молния хорошо читается в 16 px. Больше ассоциаций с быстрыми играми.</span>
+    </button>
+  </div>
+  <p role="status">На вкладке — 01 · Фирменная Q</p>
+</main>
+<script>
+  const buttons = document.querySelectorAll('button');
+  buttons.forEach(button => button.addEventListener('click', () => {
+    document.querySelector('link[rel="icon"]').href = button.querySelector('img').src;
+    buttons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+    document.querySelector('[role="status"]').textContent = 'На вкладке — ' + button.querySelector('strong').textContent;
+  }));
+</script>
+</body>
+</html>

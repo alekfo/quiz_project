@@ -15,7 +15,9 @@ from PIL import Image
 from quiz_project.testing import PASSWORD, BaseTestCase, make_series, make_user
 from social.models import Follow
 
+from . import legal
 from .forms import RegisterForm
+from .models import RegistrationConsent
 from .views import _LOGIN_RATE_LIMIT, _REGISTER_RATE_LIMIT, _SEARCH_LIMIT
 
 User = get_user_model()
@@ -37,10 +39,34 @@ def register_data(**kwargs) -> dict:
         "password1": "Str0ng-pass-word",
         "password2": "Str0ng-pass-word",
         "privacy_policy": "on",
+        "personal_data_consent": "on",
+        "revision_key": legal.revision_key(),
         "website": "",
     }
     data.update(kwargs)
     return data
+
+
+class RegistrationConsentAdminTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.record = RegistrationConsent.objects.create(user=make_user("reader"), **legal.registration_versions())
+        self.url = reverse("admin:users_registrationconsent_changelist")
+
+    def test_staff_without_permission_cannot_view(self):
+        self.client.force_login(make_user("staff", is_staff=True))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_read_only_even_for_superuser(self):
+        self.client.force_login(make_user("admin", is_staff=True, is_superuser=True))
+        for query in ("reader", "reader@example.com"):
+            self.assertContains(self.client.get(self.url, {"q": query}), "reader</a>")
+        detail = reverse("admin:users_registrationconsent_change", args=[self.record.pk])
+        self.assertContains(self.client.get(detail), "field-accepted_at")
+        for url in (detail, reverse("admin:users_registrationconsent_add"),
+                    reverse("admin:users_registrationconsent_delete", args=[self.record.pk])):
+            self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(RegistrationConsent.objects.filter(pk=self.record.pk).exists())
 
 
 class RegisterFormTests(BaseTestCase):
@@ -90,6 +116,22 @@ class RegisterViewTests(BaseTestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertIsInstance(response.context["form"], RegisterForm)
+        self.assertContains(response, f'name="revision_key" value="{legal.revision_key()}"')
+        for field in ("privacy_policy", "personal_data_consent"):
+            self.assertContains(response, f'name="{field}"', count=1)
+            self.assertFalse(response.context["form"][field].value())
+
+    def test_registration_requires_each_confirmation(self):
+        for missing in ("privacy_policy", "personal_data_consent"):
+            with self.subTest(missing=missing):
+                data = register_data()
+                del data[missing]
+                response = self.client.post(self.url, data)
+                self.assertEqual(list(response.context["form"].errors), [missing])
+                self.assertFalse(User.objects.exists())
+                self.assertFalse(RegistrationConsent.objects.exists())
+                self.assertNotIn("_auth_user_id", self.client.session)
+                self.assertFalse(mail.outbox)
 
     def test_success_creates_user_logs_in_and_sends_emails(self):
         response = self.client.post(self.url, register_data())
@@ -97,6 +139,11 @@ class RegisterViewTests(BaseTestCase):
 
         user = User.objects.get(username="newuser")
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+        confirmation_record = RegistrationConsent.objects.get(user=user)
+        self.assertGreaterEqual(confirmation_record.accepted_at, user.date_joined)
+        self.assertEqual(confirmation_record.policy_version, legal.POLICY_VERSION)
+        self.assertEqual(confirmation_record.offer_version, legal.OFFER_VERSION)
+        self.assertEqual(confirmation_record.consent_version, legal.CONSENT_VERSION)
 
         # письмо админу о новом пользователе и письмо-подтверждение самому пользователю
         self.assertEqual(len(mail.outbox), 2)
@@ -104,6 +151,34 @@ class RegisterViewTests(BaseTestCase):
         confirmation = mail.outbox[1]
         self.assertEqual(confirmation.to, ["newuser@example.com"])
         self.assertIn("/users/confirm-email/?token=", confirmation.body)
+
+    def test_old_or_missing_revision_requires_new_confirmation(self):
+        for key in ("old", None):
+            data = register_data()
+            if key is None:
+                del data["revision_key"]
+            else:
+                data["revision_key"] = key
+            response = self.client.post(self.url, data, follow=True)
+            self.assertContains(response, "Документы обновились")
+            self.assertFalse(response.context["form"].is_bound)
+            self.assertFalse(User.objects.exists())
+            self.assertFalse(RegistrationConsent.objects.exists())
+            self.assertFalse(mail.outbox)
+
+    def test_failed_consent_write_rolls_back_registration(self):
+        with mock.patch.object(RegistrationConsent.objects, "create", side_effect=RuntimeError("write failed")):
+            with self.assertRaisesRegex(RuntimeError, "write failed"):
+                self.client.post(self.url, register_data())
+        self.assertFalse(User.objects.exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertFalse(mail.outbox)
+
+    def test_only_new_registrations_get_a_record(self):
+        existing = make_user("existing")
+        self.client.post(self.url, register_data())
+        self.assertFalse(RegistrationConsent.objects.filter(user=existing).exists())
+        self.assertEqual(RegistrationConsent.objects.count(), 1)
 
     def test_confirmation_link_from_email_confirms_user(self):
         self.client.post(self.url, register_data())
@@ -250,9 +325,22 @@ class UserPagesTests(BaseTestCase):
                 self.assertLoginRequired(self.client.get(url))
 
     def test_static_pages_are_open_for_anonymous(self):
-        for name in ("users:privacy_policy", "users:public_offer", "users:feedback"):
+        for name in ("users:privacy_policy", "users:public_offer", "users:personal_data_consent", "users:feedback"):
             with self.subTest(name=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_public_documents_share_layout_and_links(self):
+        for name, sections in (("privacy_policy", 11), ("public_offer", 10), ("personal_data_consent", 5)):
+            with self.subTest(name=name):
+                url = reverse("users:" + name)
+                page = self.client.get(url)
+                self.assertTemplateUsed(page, "users/legal_base.html")
+                self.assertContains(page, "<h2>", count=sections)
+                self.assertContains(page, 'data-legal-back href="' + reverse("users:register") + '"')
+                self.assertContains(self.client.get(reverse("users:register")), f'href="{url}" target="_blank"')
+        self.client.force_login(self.me)
+        self.assertContains(self.client.get(reverse("users:settings")), reverse("users:personal_data_consent"), count=2)
+        self.assertContains(self.client.get(url), reverse("users:settings") + "#documents-heading")
 
     def test_private_pages_render_for_authenticated_user(self):
         self.client.force_login(self.me)

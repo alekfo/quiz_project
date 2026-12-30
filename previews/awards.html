@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Варианты значков достижений — QuizCrowd</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link rel="stylesheet" href="../static/css/awards-preview.css">
+    <script src="../static/js/base.js"></script>
+    <link id="dark" rel="stylesheet" href="../static/css/dark-theme.css" disabled>
+</head>
+<body data-style="gold">
+    <div class="container">
+        <header class="site-header">
+            <div class="header-main">
+                <div class="header-left"><span class="logo">Quiz<span>Crowd</span></span></div>
+                <label><input id="theme" type="checkbox"> Тёмная тема</label>
+            </div>
+        </header>
+
+        <main class="awards-preview">
+            <h1>Значки достижений</h1>
+            <div class="controls">
+                <label>Цифры на значке
+                    <select id="style-choice">
+                        <option value="white">Белые с тенью</option>
+                        <option value="gold" selected>Золотое тиснение</option>
+                        <option value="plate">На тёмной плашке</option>
+                    </select>
+                </label>
+                <label><input id="all" type="checkbox"> Все пороги до 1000</label>
+            </div>
+            <label><input type="checkbox" id="empty"> Пока нет достижений</label>
+            <details class="card profile-rating" open>
+                <summary class="profile-rating-summary">
+                    <h2>Рейтинг пользователя</h2>
+                    <svg class="btn-icon disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+
+                <div class="tabs" role="tablist" aria-label="Рейтинг пользователя" data-tabs>
+                    <button class="tab" type="button" role="tab" id="awards-player-tab" aria-controls="awards-player" aria-selected="true">Игрок</button>
+                    <button class="tab" type="button" role="tab" id="awards-author-tab" aria-controls="awards-author" aria-selected="false">Автор</button>
+                </div>
+
+                <section class="tab-panel" id="awards-player" role="tabpanel" aria-labelledby="awards-player-tab">
+                    <h3 class="tab-panel-title">Игрок</h3>
+                    <dl class="profile-fields">
+                        <dt>За месяц</dt><dd>120 очк. · 3-е место</dd>
+                        <dt>За всё время</dt><dd>430 очк. · 2-е место</dd>
+                        <dt>Завершено квизов</dt><dd id="completed">108</dd>
+                    </dl>
+                    <div id="player-list"></div>
+                </section>
+                <section class="tab-panel" id="awards-author" role="tabpanel" aria-labelledby="awards-author-tab">
+                    <h3 class="tab-panel-title">Автор</h3>
+                    <dl class="profile-fields">
+                        <dt>За месяц</dt><dd>95 очк. репутации · 4-е место</dd>
+                        <dt>За всё время</dt><dd>380 очк. репутации · 3-е место</dd>
+                        <dt>Уникальная аудитория</dt><dd id="audience">124</dd>
+                        <dt>Востребованные квизы</dt><dd>50</dd>
+                    </dl>
+                    <div id="author-list"></div>
+                </section>
+            </details>
+            <h2>Все четыре категории</h2>
+            <p>Наведите курсор на награду или выберите её клавишей Tab, чтобы прочитать описание.</p>
+            <div class="card" id="gallery"></div>
+        </main>
+    </div>
+    <script src="awards.js"></script>
+    <script src="../static/js/tabs.js"></script>
+</body>
+</html>

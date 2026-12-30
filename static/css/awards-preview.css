@@ -1,0 +1,27 @@
+.awards-preview, #gallery {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+}
+.awards-preview { max-width: 860px; margin: auto; padding-bottom: 10rem; }
+.awards-preview > *, #gallery h3 { margin: 0; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.controls select { width: auto; }
+.achievement-list { margin-block: var(--space-2); }
+.achievement-list:focus-within, .achievement-list:hover { z-index: 3; }
+[data-style="white"] .achievement-level {
+    background: none;
+    color: white;
+    text-shadow: 0 1px 2px #091027, 0 0 4px #091027;
+}
+[data-style="plate"] .achievement-level {
+    background: #100e20e8;
+    color: white;
+    border: 1px solid #ecd7a8;
+    border-radius: 6px;
+    padding: 4px 3px;
+    font-size: 16px;
+}
+[data-style="plate"] :is([data-level="100"], [data-level="500"], [data-level="1000"]) .achievement-level {
+    font-size: 12px;
+}

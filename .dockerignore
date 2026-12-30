@@ -1,0 +1,38 @@
+# Секреты и локальные настройки
+.env
+.env.*
+!.env.example
+
+# История репозитория
+.git/
+
+# Локальное окружение и временные файлы
+.venv/
+venv/
+__pycache__/
+*.pyc
+.idea/
+
+# Локальные данные
+db.sqlite3
+db.sqlite3-*
+*.log
+media/
+private_media/
+
+# Private infrastructure documentation
+capacity_per_users.html
+dev_server.md
+plans/iphone_connection_bug.md
+plans/timeweb_https_2026-12-15.txt
+.codex-local/
+infrastructure_reports/
+playwright-report/
+test-results/
+blob-report/
+load_tests/
+plans/agents_managment_plan.md
+plans/hooks_plan.md
+plans/hooks_spawn_patch.md
+report_*.html
+.agents/skills/agent-team-architect/

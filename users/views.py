@@ -10,13 +10,20 @@ from django.contrib.auth import login, get_user_model
 from django.core.mail import send_mail
 from django.core import signing
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView, ListView, DetailView, UpdateView
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
-from .forms import RegisterForm, ProfileUpdateForm
+from . import legal
+from .models import RegistrationConsent
+from .forms import BackgroundForm, RegisterForm, ProfileUpdateForm
 from social.services import get_follow_context
 from quizzes.models import QuizSeries
+from quiz_statistics.selectors import get_author_stats, get_player_stats, with_card_stats
 
 logger = logging.getLogger(__name__)
 
@@ -50,13 +57,13 @@ def _send_confirmation_email(user, request: HttpRequest):
     token = signing.dumps({'uid': user.pk}, salt='email-confirm')
     confirm_url = request.build_absolute_uri(f'/users/confirm-email/?token={token}')
     send_mail(
-        subject='Подтверждение email — quiz_project',
+        subject='Подтверждение почты — QuizCrowd',
         message=(
             f'Здравствуйте, {user.username}!\n\n'
             f'Для подтверждения адреса электронной почты перейдите по ссылке:\n'
             f'{confirm_url}\n\n'
             f'Ссылка действительна 24 часа.\n'
-            f'Если вы не регистрировались в PrepStats — проигнорируйте письмо.'
+            f'Если вы не регистрировались в QuizCrowd — проигнорируйте письмо.'
         ),
         from_email=settings.EMAIL_HOST_USER,
         recipient_list=[user.email],
@@ -67,6 +74,33 @@ def _client_ip(request: HttpRequest):
     """IP клиента: X-Real-IP (выставляется nginx), fallback — REMOTE_ADDR."""
 
     return request.META.get('HTTP_X_REAL_IP') or request.META.get('REMOTE_ADDR', '')
+
+
+@login_required
+@require_POST
+def send_confirmation(request: HttpRequest):
+    """Отправляет авторизованному пользователю новое письмо подтверждения."""
+    user = request.user
+    if not user.email:
+        messages.error(request, 'Для подтверждения нужен адрес электронной почты.')
+        return redirect('users:settings')
+    if user.email_confirmed:
+        return redirect('users:settings')
+    if not cache.add(f'email_confirmation_resend_{user.pk}', True, timeout=60):
+        messages.info(request, 'Новое письмо можно запросить через минуту.')
+        return redirect('users:settings')
+
+    try:
+        _send_confirmation_email(user, request)
+    except Exception:
+        logger.exception('Could not send confirmation email for user_id=%s', user.pk)
+        messages.error(request, 'Не удалось отправить письмо. Попробуйте позже.')
+    else:
+        messages.success(
+            request,
+            f'Письмо отправлено на {user.email}. Если его нет во входящих, проверьте папку «Спам».',
+        )
+    return redirect('users:settings')
 
 
 def confirm_email(request:HttpRequest):
@@ -92,7 +126,7 @@ def confirm_email(request:HttpRequest):
     except (signing.BadSignature, Exception) as e:
         logger.warning("Invalid email confirmation token: %s ip=%s", e, ip)
         messages.error(request, 'Недействительная ссылка подтверждения.')
-    return redirect('quizzes:menu')
+    return redirect('users:settings' if request.user.is_authenticated else 'quizzes:menu')
 
 class RateLimitedLoginView(auth_views.LoginView):
     """LoginView с защитой от перебора пароля: не более _LOGIN_RATE_LIMIT неудачных
@@ -128,12 +162,17 @@ def register(request: HttpRequest):
         if attempts >= _REGISTER_RATE_LIMIT:
             logger.warning("Registration rate limit hit for ip=%s", ip)
             messages.error(request, 'Слишком много попыток регистрации с вашего адреса. Попробуйте позже.')
-            return render(request, 'users/register.html', {'form': RegisterForm()})
+            return render(request, 'users/register.html', {'form': RegisterForm(), 'revision_key': legal.revision_key()})
         cache.set(rate_key, attempts + 1, timeout=3600)
 
+        if request.POST.get("revision_key") != legal.revision_key():
+            messages.error(request, "Документы обновились. Ознакомьтесь с текущими редакциями и подтвердите их заново.")
+            return redirect("users:register")
         form = RegisterForm(request.POST)
         if form.is_valid():
-            user = form.save()
+            with transaction.atomic():
+                user = form.save()
+                RegistrationConsent.objects.create(user=user, **legal.registration_versions())
             login(request, user)
             logger.info("New user registered: %s <%s> ip=%s", user.username, user.email, ip)
             _notify_admin_new_user(user)
@@ -148,15 +187,24 @@ def register(request: HttpRequest):
             return redirect('quizzes:menu')
     else:
         form = RegisterForm()
-    return render(request, 'users/register.html', {'form': form})
+    return render(request, 'users/register.html', {'form': form, 'revision_key': legal.revision_key()})
+
+def _document(request, template, version):
+    return render(request, template, {
+        "revision": version, "operator": legal.OPERATOR,
+        "inn": legal.INN, "contact": legal.EMAIL,
+    })
+
 
 def privacy_policy(request: HttpRequest):
-    """Страница политики конфиденциальности."""
-    return render(request, 'users/privacy_policy.html')
+    return _document(request, "users/privacy_policy.html", legal.POLICY_VERSION)
 
 def public_offer(request: HttpRequest):
-    """Страница договора публичной оферты."""
-    return render(request, 'users/public_offer.html')
+    return _document(request, "users/public_offer.html", legal.OFFER_VERSION)
+
+
+def personal_data_consent(request: HttpRequest):
+    return _document(request, "users/personal_data_consent.html", legal.CONSENT_VERSION)
 
 def feedback(request: HttpRequest):
     """Страница для обратной связи"""
@@ -166,6 +214,15 @@ class AboutMeView(LoginRequiredMixin, TemplateView):
     """Посмотреть инфу о текущем пользователе"""
 
     template_name = "users/about_me.html"
+
+    def get_context_data(self, **kwargs):
+        """Добавляет в личный профиль статистику игрока и автора."""
+        context = super().get_context_data(**kwargs)
+        # Рейтинг: оба зачёта используют один момент расчёта.
+        now = timezone.now()
+        context["player_stats"] = get_player_stats(self.request.user, now=now)
+        context["author_stats"] = get_author_stats(self.request.user, now=now)
+        return context
 
 class UsersListView(LoginRequiredMixin, ListView):
     """Посмотреть список пользователей (на которых я подписан) или
@@ -221,18 +278,43 @@ class UserDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         #берем контекст из social.services.get_follow_context
         context.update(get_follow_context(self.request.user, self.object))
-        context["public_series"] = (QuizSeries.objects
-                                    .filter(user=self.object, status="public")
-                                    .select_related("category")
-                                    .annotate(like_count=Count("likes", distinct=True))
-                                    .annotate(rounds_count=Count("rounds", distinct=True))
-                                    .with_in_progress(self.request.user))
+        public = QuizSeries.objects.filter(user=self.object, status="public")
+        context["public_series"] = (
+            with_card_stats(public, self.request.user)
+            .select_related("category", "background")
+            .with_in_progress(self.request.user)
+        )
+        # Рейтинг: показываем статистику владельца профиля и его публичных квизов.
+        now = timezone.now()
+        context["player_stats"] = get_player_stats(self.object, now=now)
+        context["author_stats"] = get_author_stats(self.object, now=now)
+        context["public_series_ids"] = {series.pk for series in context["public_series"]}
         return context
 
 class SettingsPageView(LoginRequiredMixin, TemplateView):
-    """Страница настроек аккаунта: email, подтверждение, смена пароля, информация о подписке и пр."""
+    """Страница настроек аккаунта и выбора фона."""
 
     template_name = "users/settings.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if "background_form" not in context:
+            form = BackgroundForm()
+            background_id = self.request.user.background_id
+            if background_id and form.fields["background"].queryset.filter(pk=background_id).exists():
+                form.initial["background"] = background_id
+            context["background_form"] = form
+        return context
+
+    def post(self, request, *args, **kwargs):
+        form = BackgroundForm(request.POST)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(background_form=form))
+
+        request.user.background = form.cleaned_data["background"]
+        request.user.save(update_fields=["background"])
+        messages.success(request, "Фон сохранён.")
+        return redirect("users:settings")
 
 class ProfileUpdateView(LoginRequiredMixin, UpdateView):
     """Редактирование собственного профиля (имя, фамилия, аватар).
@@ -267,3 +349,7 @@ class ProfileUpdateView(LoginRequiredMixin, UpdateView):
 
     def get_success_url(self):
         return reverse("users:about_me")
+
+def about(request):
+    """Страница «О проекте»."""
+    return render(request, 'users/about_project.html')

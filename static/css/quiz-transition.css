@@ -1,0 +1,47 @@
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+        navigation: auto;
+    }
+
+    .quiz-flip-target {
+        view-transition-name: quiz-flip;
+    }
+
+    /* Браузер интерполирует положение и размер между двумя страницами. */
+    ::view-transition-group(quiz-flip) {
+        animation-duration: 540ms;
+        animation-timing-function: ease-in-out;
+    }
+
+    ::view-transition-old(quiz-flip),
+    ::view-transition-new(quiz-flip) {
+        height: 100%;
+        mix-blend-mode: normal;
+        backface-visibility: hidden;
+        animation: quiz-flip-out 540ms ease-in-out both;
+    }
+
+    ::view-transition-new(quiz-flip) {
+        animation-name: quiz-flip-in;
+    }
+
+    .quiz-flip-back::view-transition-old(quiz-flip) {
+        animation-name: quiz-flip-in;
+        animation-direction: reverse;
+    }
+
+    .quiz-flip-back::view-transition-new(quiz-flip) {
+        animation-name: quiz-flip-out;
+        animation-direction: reverse;
+    }
+
+    @keyframes quiz-flip-out {
+        from { transform: perspective(1100px) rotateY(0deg); }
+        to { transform: perspective(1100px) rotateY(180deg); }
+    }
+
+    @keyframes quiz-flip-in {
+        from { transform: perspective(1100px) rotateY(-180deg); }
+        to { transform: perspective(1100px) rotateY(0deg); }
+    }
+}

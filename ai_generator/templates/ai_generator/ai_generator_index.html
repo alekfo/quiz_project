@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'compact_page.html' %}
 {% load static %}
 
 {# Два сценария: новый квиз (у формы есть поля квиза) и новый раунд в существующем (series_id в URL) #}
@@ -6,7 +6,7 @@
     {% if form.title %}Новый квиз с AI{% else %}Новый раунд с AI{% endif %} — QuizCrowd
 {% endblock %}
 
-{% block body %}
+{% block compact_body %}
     {% if request.resolver_match.kwargs.series_id %}
         {% url 'quizzes:quizzes_details' pk=request.resolver_match.kwargs.series_id as back_url %}
     {% else %}
@@ -46,6 +46,7 @@
         <section class="card form-section">
             <h2>{% if form.title %}Первый раунд{% else %}Параметры раунда{% endif %}</h2>
             {% include "_form_field.html" with field=form.subject %}
+            {% include "_form_field.html" with field=form.round_description_for_ai %}
             <div class="form-grid">
                 {% include "_form_field.html" with field=form.questions %}
                 {% include "_form_field.html" with field=form.level %}
@@ -54,6 +55,7 @@
                 {% include "_form_field.html" with field=form.time_limit_seconds %}
                 {% include "_form_field.html" with field=form.points_per_correct %}
             </div>
+            {% include "_dynamic_scoring_field.html" %}
         </section>
 
         <div class="form-actions">
@@ -73,4 +75,5 @@
     {# экран ожидания: показывается при отправке формы (static/js/loading-overlay.js) #}
     {% include "ai_generator/_generation_overlay.html" %}
     <script src="{% static 'js/loading-overlay.js' %}" defer></script>
+    <script src="{% static 'js/ai-generation-form.js' %}" defer></script>
 {% endblock %}

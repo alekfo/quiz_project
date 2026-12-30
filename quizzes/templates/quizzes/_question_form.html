@@ -16,6 +16,8 @@
 
     {% include "_form_field.html" with field=question_form.text %}
 
+    {% include "quizzes/_attachment_field.html" with upload=question_form.media remove=question_form.remove_media saved_kind=question_form.saved_media_kind replace_label="Изменить вложение" %}
+
     <fieldset class="option-rows">
         <legend>Варианты ответа — отметьте верный</legend>
         {% include "quizzes/_option_row.html" with option=question_form.option_1 radio=question_form.correct_index.0 %}
@@ -26,6 +28,7 @@
     </fieldset>
 
     {% include "_form_field.html" with field=question_form.fact %}
+    {% include "quizzes/_attachment_field.html" with upload=question_form.media_fact remove=question_form.remove_media_fact saved_kind=question_form.saved_fact_kind replace_label="Изменить вложение факта" is_fact=True %}
     {% include "_form_field.html" with field=question_form.order %}
 
     {# чекбокс формсета: с JS скрыт (его ставит кнопка "Удалить"), без JS - обычный чекбокс #}

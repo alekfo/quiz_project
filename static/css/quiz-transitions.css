@@ -1,0 +1,41 @@
+.lab {
+    width: min(100% - 24px, 1040px);
+    margin: 0 auto;
+    padding-block: 20px 48px;
+    display: grid;
+    gap: 20px;
+}
+
+.lab h1 { font-size: clamp(22px, 4vw, 32px); }
+.tools, .modes, .tools label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.tools { justify-content: space-between; }
+.tools .logo { margin-right: auto; }
+.tools label { font-size: var(--font-sm); cursor: pointer; }
+.tools input { accent-color: var(--color-accent); }
+.modes .btn[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); }
+.note, #motion { color: var(--color-text-muted); font-size: var(--font-sm); }
+.stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    justify-items: center;
+    isolation: isolate;
+}
+.stage > article { grid-area: 1 / 1; width: 100%; margin: 0; min-width: 0; }
+.stage > [inert] { visibility: hidden; }
+.stage.busy > article { visibility: visible; pointer-events: none; }
+#source { max-width: 460px; z-index: 1; }
+#source:hover, #source:focus-within { transform: none; }
+.stage:not(.busy) > [inert] { display: none; }
+.stage.busy { overflow: clip; }
+.lab .note { text-align: center; }
+@media (max-width: 540px) {
+    .lab { gap: 12px; }
+    .tools .logo { width: 100%; }
+    .modes .btn { flex: auto; padding-inline: 8px; font-size: var(--font-sm); }
+}

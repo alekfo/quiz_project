@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Главная · QuizCrowd</title>
+    <link rel="stylesheet" href="../static/css/main.css">
+    <link id="dark" rel="stylesheet" href="../static/css/dark-theme.css" disabled>
+    <link rel="stylesheet" href="../static/css/home-preview.css">
+    <script src="../static/js/base.js"></script>
+    <script defer src="../static/js/home-preview.js"></script>
+</head>
+<body data-mode="drop">
+    <div id="wall" aria-hidden="true"><img src="../static/img/backgrounds/aurora.webp" alt=""></div>
+    <div class="container">
+        <header class="site-header">
+            <div class="container-header-messages">
+                <ul class="messages" aria-live="polite">
+                </ul>
+                <div class="header-main">
+                    <div class="header-left">
+                            <button class="btn btn-ghost nav-toggle" type="button" id="nav-toggle"
+                                    aria-controls="site-nav" aria-expanded="false" aria-label="Разделы">
+                                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M4 6h16M4 12h16M4 18h16"/>
+                                </svg>
+                            </button>
+                        <a class="logo" href="#">Quiz<span>Crowd</span></a>
+                    </div>
+                        <div class="header-auth-right-section">
+                            <span class="header-rating">
+                                <span class="rating-hint-trigger" tabindex="0" aria-describedby="header-player-rating-tooltip">
+                                    <span class="rating-hint-label">1240</span>
+                                </span>
+                                <span class="rating-tooltip" id="header-player-rating-tooltip" role="tooltip">Рейтинг за прохождение квизов</span>
+                                <span aria-hidden="true">/</span>
+                                <span class="rating-hint-trigger" tabindex="0" aria-describedby="header-author-rating-tooltip">
+                                    <span class="rating-hint-label">86</span>
+                                </span>
+                                <span class="rating-tooltip" id="header-author-rating-tooltip" role="tooltip">Репутация автора</span>
+                            </span>
+                            <span class="header-notifications-hint">
+                                <a class="btn btn-ghost header-notifications rating-hint-trigger" href="#"
+                                   aria-label="Уведомления"
+                                   aria-describedby="header-notifications-tooltip">
+                                    <svg class="btn-icon rating-hint-label" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+                                    </svg>
+                                        <span class="notification-count" aria-hidden="true">3</span>
+                                </a>
+                                <span class="rating-tooltip" id="header-notifications-tooltip" role="tooltip">Открыть уведомления</span>
+                            </span>
+                            <a class="btn btn-ghost header-user" href="#">alex</a>
+                            <div>
+                                <button class="btn" type="submit">Выйти</button>
+                            </div>
+                        </div>
+
+                </div>
+            </div>
+        </header>
+        <div class="layout">
+                <nav class="site-nav" id="site-nav" aria-label="Разделы">
+                    <a class="nav-item"
+                       href="#">
+                        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"/>
+                            <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8"/>
+                            <path d="M12 17h.01"/>
+                        </svg>
+                        <span class="nav-label">Квизы</span>
+                    </a>
+                    <a class="nav-item"
+                       href="#">
+                        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="2" y="7" width="20" height="11" rx="5.5"/>
+                            <path d="M7.5 10.5v4M5.5 12.5h4"/>
+                            <path d="M15.5 11.5h.01M18 13.5h.01"/>
+                        </svg>
+                        <span class="nav-label">Мультиплеер</span>
+                    </a>
+                    <a class="nav-item"
+                       href="#">
+                        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 20h16M6 20v-6h4v6m0 0V5h4v15m0 0v-9h4v9"/>
+                        </svg>
+                        <span class="nav-label">Рейтинги</span>
+                    </a>
+                    <a class="nav-item"
+                       href="#">
+                        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="9" cy="8" r="3.5"/>
+                            <path d="M2.5 20a6.5 6.5 0 0 1 13 0"/>
+                            <path d="M16 4.7a3.5 3.5 0 0 1 0 6.6"/>
+                            <path d="M18.5 14.6a6.5 6.5 0 0 1 3 5.4"/>
+                        </svg>
+                        <span class="nav-label">Пользователи</span>
+                    </a>
+                    <a class="nav-item"
+                       href="#">
+                        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="8" r="4"/>
+                            <path d="M4 20a8 8 0 0 1 16 0"/>
+                        </svg>
+                        <span class="nav-label">Мой профиль</span>
+                    </a>
+                    <a class="nav-item"
+                       href="#">
+                        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 7h8M18 7h2M4 17h2M12 17h8"/>
+                            <circle cx="15" cy="7" r="2.5"/>
+                            <circle cx="9" cy="17" r="2.5"/>
+                        </svg>
+                        <span class="nav-label">Настройки</span>
+                    </a>
+                </nav>
+            <main>
+                <svg width="0" height="0" class="defs" aria-hidden="true">
+                    <defs>
+                        <path id="spark" d="M0-14Q2-2 13 0Q2 2 0 14Q-2 2-13 0Q-2-2 0-14"/>
+                        <linearGradient id="milk" x2=".3" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#dfd7ff"/></linearGradient>
+                        <radialGradient id="pink" cx=".35" cy=".24" r=".8"><stop stop-color="#ffabbc"/><stop offset=".65" stop-color="#ff3960"/><stop offset="1" stop-color="#bf2358"/></radialGradient>
+                        <radialGradient id="gold" cx=".35" cy=".2" r=".85"><stop stop-color="#fff19e"/><stop offset="1" stop-color="#ffad2a"/></radialGradient>
+                    </defs>
+                </svg>
+                <section id="home">
+                    <h1>Во что сыграем сегодня?</h1>
+                    <div class="launches">
+                    <a class="launch" href="#discover">
+                        <svg viewBox="0 0 220 170" aria-hidden="true">
+                            <ellipse cx="110" cy="151" rx="68" ry="9" fill="#281345" opacity=".16"/>
+                            <use href="#spark" transform="translate(24 70) scale(.7)" fill="#fff"/>
+                            <use href="#spark" transform="translate(176 25)" fill="#fff"/>
+                            <circle cx="197" cy="117" r="5" fill="#fff9"/>
+                            <g transform="rotate(-10 110 86)">
+                            <rect x="38" y="83" width="145" height="62" rx="22" fill="#362184"/>
+                            <rect x="38" y="74" width="145" height="58" rx="22" fill="url(#milk)"/>
+                            <ellipse cx="85" cy="102" rx="28" ry="12" fill="#5236ae"/>
+                            <path d="M85 99V49" stroke="#29194d" stroke-width="13"/>
+                            <path d="M83 94V52" stroke="#cab9ff" stroke-width="4"/>
+                            <circle cx="85" cy="47" r="30" fill="url(#pink)"/>
+                            <path d="M68 43q2-11 13-13" fill="none" stroke="#fff9" stroke-width="6" stroke-linecap="round"/>
+                            <circle cx="132" cy="104" r="10" fill="#6734ca"/><circle cx="155" cy="95" r="10" fill="#ff647f"/>
+                            <path d="M130 99h3m20-9h3" stroke="white" stroke-width="3" stroke-linecap="round"/></g>
+                        </svg>
+                        <span>Играть</span>
+                    </a>
+                    <a class="launch" href="#friends">
+                        <svg viewBox="0 0 220 170" aria-hidden="true">
+                            <ellipse cx="110" cy="151" rx="68" ry="9" fill="#281345" opacity=".16"/>
+                            <use href="#spark" transform="translate(24 70) scale(.7)" fill="#fff"/>
+                            <use href="#spark" transform="translate(176 25)" fill="#fff"/>
+                            <circle cx="197" cy="117" r="5" fill="#fff9"/>
+                            <g transform="rotate(-13 77 80)">
+                            <path d="M24 128q2-50 52-50t52 50q-45 19-104 0" fill="#5432b8"/>
+                            <circle cx="76" cy="63" r="42" fill="url(#gold)"/>
+                            <path d="M55 59v6m27-6v6m-20 11q9 9 18 0" class="face"/>
+                            <path d="M35 41q24-47 68-14l-2 7-75 18z" fill="#6237dd"/></g>
+                            <g transform="rotate(12 145 94)">
+                            <path d="M96 143q3-49 48-49t49 49q-50 15-97 0" fill="#ff607c"/>
+                            <circle cx="144" cy="80" r="40" fill="url(#milk)"/>
+                            <path d="M121 77v6m29-6v6m-20 10q8 8 17-1" class="face"/>
+                            <path d="M106 65q3-34 40-30t39 36q-22 0-35-16-19 15-44 10" fill="#ff7991"/></g>
+                        </svg>
+                        <span>Играть с друзьями</span>
+                    </a>
+                    <a class="launch" href="#create">
+                        <svg viewBox="0 0 220 170" aria-hidden="true">
+                            <ellipse cx="110" cy="151" rx="68" ry="9" fill="#281345" opacity=".16"/>
+                            <use href="#spark" transform="translate(24 70) scale(.7)" fill="#fff"/>
+                            <use href="#spark" transform="translate(176 25)" fill="#fff"/>
+                            <circle cx="197" cy="117" r="5" fill="#fff9"/>
+                            <g transform="rotate(-13 103 85)">
+                            <rect x="54" y="25" width="103" height="125" rx="16" fill="#a24121"/>
+                            <rect x="50" y="18" width="103" height="125" rx="16" fill="url(#milk)"/>
+                            <path d="M75 16v14m26-14v14m26-14v14" stroke="#47217c" stroke-width="8" stroke-linecap="round"/>
+                            <path d="M70 56h60M70 76h43M70 96h26" stroke="#baa7f4" stroke-width="7" stroke-linecap="round"/></g>
+                            <g transform="rotate(36 149 88)"><rect x="134" y="23" width="30" height="102" rx="8" fill="#ff627d"/>
+                            <path d="M134 45h30v80h-30z" fill="#713bea"/><path d="M141 50v72" stroke="#a988ff" stroke-width="7"/>
+                            <path d="M134 125h30l-15 28z" fill="#ffe2ae"/><path d="M143 142h12l-6 11z" fill="#402061"/></g>
+                        </svg>
+                        <span>Создать квиз</span>
+                    </a>
+                    <a class="launch" href="#ai">
+                        <svg viewBox="0 0 220 170" aria-hidden="true">
+                            <ellipse cx="110" cy="151" rx="68" ry="9" fill="#281345" opacity=".16"/>
+                            <use href="#spark" transform="translate(24 70) scale(.7)" fill="#fff"/>
+                            <use href="#spark" transform="translate(176 25)" fill="#fff"/>
+                            <circle cx="197" cy="117" r="5" fill="#fff9"/>
+                            <g transform="rotate(9 110 86)">
+                            <path d="M106 56V28" stroke="#fff" stroke-width="7"/><circle cx="106" cy="23" r="11" fill="url(#gold)"/>
+                            <rect x="30" y="76" width="160" height="40" rx="16" fill="#4a269a"/>
+                            <rect x="42" y="47" width="136" height="98" rx="38" fill="#8351ec"/>
+                            <rect x="42" y="40" width="136" height="97" rx="38" fill="url(#milk)"/>
+                            <rect x="55" y="57" width="110" height="64" rx="27" fill="#24174e"/>
+                            <path d="M80 80v12m59-12v12m-39 6q10 10 20 0" class="face neon"/>
+                            </g><use href="#spark" transform="translate(173 39) scale(1.7)" fill="#ffdf68"/>
+                        </svg>
+                        <span>Создать с AI</span>
+                    </a>
+                    </div>
+                </section>
+                <section id="destination" hidden>
+                    <a class="btn btn-ghost" href="#home">← На главную</a>
+                    <h1 id="heading"></h1>
+                    <div id="collection">
+                        <div class="tabs" role="tablist" aria-label="Коллекция квизов" data-tabs>
+                            <button class="tab" role="tab" aria-controls="mine">Мои</button>
+                            <button class="tab" role="tab" aria-controls="saved">Добавленные</button>
+                            <button class="tab" role="tab" aria-controls="discover">Найти квиз</button>
+                        </div>
+                        <section role="tabpanel" id="mine"><p class="empty-state">Здесь будут ваши квизы.</p></section>
+                        <section role="tabpanel" id="saved"><p class="empty-state">Здесь будут сохранённые квизы.</p></section>
+                        <section role="tabpanel" id="discover">
+                            <div class="filters"><h2>Популярные квизы</h2>
+                                <select id="category" aria-label="Категория"><option value="">Все категории</option></select>
+                            </div>
+                            <ul class="quiz-grid"></ul>
+                            <div class="pager">
+                                <button class="btn" id="prev">Назад</button>
+                                <span aria-live="polite" id="counter"></span>
+                                <button class="btn" id="next">Далее</button>
+                            </div>
+                        </section>
+                    </div>
+                    <p id="stub" class="empty-state">На сайте здесь откроется соответствующий раздел. Это демонстрация перехода.</p>
+                </section>
+            </main>
+        </div>
+        <footer>
+            <div>
+              <button class="btn btn-ghost" type="submit">Связаться с поддержкой</button>
+            </div>
+            <a href="#">О проекте</a>
+            <a href="#">Политика конфиденциальности</a>
+            <a href="#">Публичная оферта</a>
+        </footer>
+    </div>
+
+    <details class="lab" open>
+        <summary>Стенд главной</summary>
+        <div class="controls">
+            <select id="mode" aria-label="Вариант">
+                <option value="drop">1 · Падение сверху</option>
+                <option value="fan">2 · Веер из центра</option>
+                <option value="slide">3 · С двух сторон</option>
+            </select>
+            <button class="btn" id="replay">↻ Повторить</button>
+            <label><input id="theme" type="checkbox"> Тёмная тема</label>
+            <label><input id="picture" type="checkbox"> Аврора</label>
+        </div>
+    </details>
+    <script src="../static/js/tabs.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{% if href %}
+    <a class="rating-hint-trigger achievement-trigger" href="{{ href }}" aria-describedby="achievement-{{ badge_id }}">
+{% else %}
+    <span class="rating-hint-trigger achievement-trigger" tabindex="0" aria-describedby="achievement-{{ badge_id }}">
+{% endif %}
+        <span class="achievement-badge rating-hint-label" data-kind="{{ kind }}"
+              data-level="{{ threshold|stringformat:'d' }}">
+            <span class="achievement-face">
+                <span class="achievement-level">{{ threshold|stringformat:'d' }}</span>
+            </span>
+        </span>
+{% if href %}</a>{% else %}</span>{% endif %}
+<span class="rating-tooltip achievement-tooltip" id="achievement-{{ badge_id }}" role="tooltip">
+    {% if kind == "player_completed_series" %}
+        <strong>Пройденные квизы</strong>
+        {% if threshold == 1 %}Пройден первый квиз другого автора.{% else %}Пройдено {{ threshold }} разных квизов других авторов.{% endif %}
+    {% elif kind == "author_audience" %}
+        <strong>Аудитория автора</strong>
+        {% if threshold == 1 %}Первый игрок завершил публичный квиз автора.{% else %}{{ threshold }} разных игроков завершили хотя бы один публичный квиз автора.{% endif %}
+    {% elif kind == "series_audience" %}
+        <strong>{% if quiz_title %}{{ quiz_title }}{% else %}Аудитория квиза{% endif %}</strong>
+        {% if threshold == 1 %}Первый игрок прошёл этот квиз до конца.{% else %}{{ threshold }} разных игроков прошли этот квиз до конца.{% endif %}
+    {% elif kind == "author_popular_series" %}
+        <strong>Востребованные квизы</strong>
+        {% if threshold == 1 %}Первый квиз автора прошли до конца минимум 5 разных игроков.{% else %}{{ threshold }} квизов автора собрали по 5 или больше игроков, прошедших их до конца.{% endif %}
+    {% endif %}
+</span>

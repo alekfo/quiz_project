@@ -3,6 +3,7 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.http import HttpResponse, QueryDict
+from django.utils.cache import patch_cache_control
 
 
 class HtmxLoginRedirectMiddleware:
@@ -32,3 +33,15 @@ class HtmxLoginRedirectMiddleware:
             status=204,
             headers={"HX-Redirect": f"{settings.LOGIN_URL}?{qs.urlencode(safe='/')}"},
         )
+
+class ResponseCacheMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path_info.startswith(('/quickplay/', '/gameplay/', '/multiplayer/')):
+            patch_cache_control(response, private=True, no_store=True)
+        elif response.get('Content-Type', '').split(';')[0] == 'text/html':
+            patch_cache_control(response, private=True, no_cache=True)
+        return response
