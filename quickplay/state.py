@@ -114,40 +114,33 @@ def _question_state(room, *, include_prompt):
                 'quickplay:question_media',
                 kwargs={'pk': room.pk, 'question_id': question['id']},
             )
-    if room.phase == QuickRoom.Phase.QUESTION_OPEN and timezone.now() < room.answers_opened_at:
+    now = timezone.now()
+    if room.phase == QuickRoom.Phase.QUESTION_OPEN and now < room.answers_opened_at:
         return {
             'phase': 'question_reading',
+            'server_time': now,
             'question': payload,
             'answers_opened_at': room.answers_opened_at,
         }
-    if room.phase == QuickRoom.Phase.QUESTION_OPEN or (
-        include_prompt and room.phase == QuickRoom.Phase.QUESTION_VERDICT
-    ):
+    if room.phase == QuickRoom.Phase.QUESTION_OPEN:
         payload['options'] = [
             {'id': option['id'], 'text': option['text']}
             for option in question['options']
         ]
     if include_prompt and room.phase == QuickRoom.Phase.QUESTION_VERDICT:
-        payload['correct_option_id'] = next(
-            (option['id'] for option in question['options'] if option['is_correct']),
-            None,
-        )
-        payload.update(_fact_payload(question, room, host=True))
-    return {'question': payload, 'answer_deadline': room.answer_deadline}
+        payload['fact'] = question['fact']
+        if question.get('media_fact_name'):
+            payload.update(
+                media_fact_kind=question['media_fact_kind'],
+                media_fact_url=reverse('quickplay:host_fact_media', args=[room.pk, question['id']]),
+            )
+    result = {'question': payload, 'answer_deadline': room.answer_deadline}
+    if room.phase == QuickRoom.Phase.QUESTION_OPEN:
+        result['server_time'] = now
+    return result
 
 
-def _fact_payload(question, room, *, host=False):
-    payload = {'fact': question['fact']}
-    if question.get('media_fact_name'):
-        route = 'quickplay:host_fact_media' if host else 'quickplay:player_fact_media'
-        payload.update(
-            media_fact_kind=question['media_fact_kind'],
-            media_fact_url=reverse(route, args=[room.pk if host else room.invite_token, question['id']]),
-        )
-    return payload
-
-
-def answer_verdict(answer, *, question):
+def answer_verdict(answer):
     """Собирает личный вердикт по сохранённому ответу или отмечает пропуск."""
     if answer is None:
         return {'is_skipped': True, 'points_awarded': 0}
@@ -156,7 +149,6 @@ def answer_verdict(answer, *, question):
         'is_correct': answer.is_correct,
         'is_skipped': False,
         'points_awarded': answer.points_awarded,
-        **_fact_payload(question, answer.player.room),
     }
 
 
@@ -243,7 +235,7 @@ def player_state(player):
         question = current_snapshot_question(player.room)
         answer = player.answers.filter(snapshot_question_id=question['id']).first()
         if answer is not None or player.room.phase == QuickRoom.Phase.QUESTION_VERDICT:
-            payload['verdict'] = answer_verdict(answer, question=question)
+            payload['verdict'] = answer_verdict(answer)
     if player.room.phase == QuickRoom.Phase.ROUND_RESULTS:
         payload['round_result'] = _standings(
             player.room, round_index=player.room.current_round_index, player_id=player.pk,

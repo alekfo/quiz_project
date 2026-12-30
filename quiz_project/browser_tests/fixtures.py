@@ -16,13 +16,20 @@ def make_quickplay():
     return host, series
 
 
-def add_fact_image(series):
+def add_quickplay_media(series):
     question = series.rounds.get().questions.get(order=0)
     image = BytesIO()
     Image.new("RGB", (480, 240), "teal").save(image, format="PNG")
-    question.fact = ""
+    question.fact = "Факт только для ведущего"
     question.media_fact_kind = "image"
     question.media_fact.save("fact.png", ContentFile(image.getvalue()))
+
+    second = series.rounds.get().questions.get(order=1)
+    # Пустые кадры MPEG-1 Layer III (128 кбит/с, 44,1 кГц), около двух секунд тишины.
+    audio = (bytes.fromhex("ff fb 90 64") + bytes(413)) * 77
+    second.media_kind = second.media_fact_kind = "audio"
+    second.media.save("question.mp3", ContentFile(audio), save=False)
+    second.media_fact.save("fact.mp3", ContentFile(audio))
 
 
 def make_awards(host):

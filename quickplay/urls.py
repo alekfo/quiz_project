@@ -7,7 +7,6 @@ app_name = 'quickplay'
 
 urlpatterns = [
     path('room/<int:pk>/question/<int:question_id>/fact/', views.fact_media, name='host_fact_media'),
-    path('invite/<slug:token>/question/<int:question_id>/fact/', views.fact_media, name='player_fact_media'),
     path('quiz/<int:pk>/start/', views.start, name='start'),
     path('room/<int:pk>/', views.host_room, name='host_room'),
     path('room/<int:pk>/begin/', views.begin, name='begin'),

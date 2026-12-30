@@ -43,6 +43,12 @@
     let timer;
     let selectedOption = null;
     let mediaKey = '';
+    let reviewedFact = null;
+    let serverOffset = 0;
+
+    function serverNow() {
+        return performance.now() + serverOffset;
+    }
     let pendingAnswerQuestion = null;
     let verdictAnimationTimeout;
     let scoreRevision = 0;
@@ -462,9 +468,7 @@
         if (!state.question.options) return;
         const options = element('ul', undefined, 'quickplay-options');
         for (const option of state.question.options) {
-            const correct = option.id === state.question.correct_option_id;
-            options.append(element('li', option.text + (correct ? ' · верный ответ' : ''),
-                correct ? 'is-correct' : ''));
+            options.append(element('li', option.text));
         }
         parent.append(options);
     }
@@ -488,11 +492,11 @@
     }
 
     function tickTimer() {
-        if (state?.phase === 'question_reading' && Date.now() >= Date.parse(state.answers_opened_at)) {
+        if (state?.phase === 'question_reading' && serverNow() >= Date.parse(state.answers_opened_at)) {
             refreshQuestionState();
         }
         if (!timer) return;
-        const remaining = Math.max(0, (timer.deadline - Date.now()) / 1000);
+        const remaining = Math.min(timer.limit, Math.max(0, (timer.deadline - serverNow()) / 1000));
         const share = Math.min(1, remaining / timer.limit);
         const seconds = Math.ceil(remaining);
         timer.fill.style.width = `${share * 100}%`;
@@ -508,8 +512,8 @@
     }
 
     function refreshQuestionState() {
-        if (revoked || Date.now() < deadlineRefreshAt) return;
-        deadlineRefreshAt = Date.now() + 1250;
+        if (revoked || performance.now() < deadlineRefreshAt) return;
+        deadlineRefreshAt = performance.now() + 1250;
         if (socket?.readyState === WebSocket.OPEN) socket.send('refresh');
         else refresh();
     }
@@ -517,11 +521,16 @@
     function paintMedia() {
         const question = state.question;
         const visible = screen === 'host' && state.phase !== 'question_verdict' && question?.media_url && question.media_kind;
-        const key = visible ? question.media_url : '';
+        const fact = screen === 'host' && state.phase === 'question_verdict' &&
+            question.media_fact_url && reviewedFact !== question.id;
+        const key = fact ? question.media_fact_url : visible ? question.media_url : '';
         if (key === mediaKey) return;
         mediaKey = key;
+        root.classList.remove('can-skip-media');
         media.replaceChildren();
-        media.hidden = !visible;
+        root.classList.toggle('is-fact-view', Boolean(fact));
+        media.hidden = !key;
+        if (fact) return showFactMedia(question);
         if (!visible) return;
 
         const node = element(question.media_kind === 'image' ? 'img' : question.media_kind);
@@ -531,7 +540,15 @@
                 else act(`question/${question.id}/media/finish/`);
             }
         };
-        node.addEventListener('error', () => showError('Файл недоступен. Можно продолжить без медиа.'));
+        const allowSkip = () => {
+            if (node.isConnected && state.phase === 'question_media') root.classList.add('can-skip-media');
+        };
+        node.addEventListener('stalled', allowSkip);
+        node.addEventListener('error', () => {
+            if (!node.isConnected) return;
+            allowSkip();
+            showError('Файл недоступен. Можно продолжить без медиа.');
+        });
         if (node.tagName === 'IMG') {
             node.alt = 'Изображение к вопросу';
             node.addEventListener('load', finish);
@@ -599,9 +616,11 @@
             const path = `question/${question.id}/`;
             const answers = element('div', undefined, 'quickplay-question-answers');
             if (phase === 'question_verdict') {
-                const correct = question.options.find(option => option.id === question.correct_option_id);
-                if (correct) answers.append(element('h2', '✓ ' + correct.text, 'quickplay-correct-answer'));
-                appendFact(answers, question);
+                if (question.fact) {
+                    const fact = element('aside', undefined, 'play-fact');
+                    fact.append(element('h3', 'Любопытный факт', 'play-fact-title'), element('p', question.fact));
+                    answers.append(fact);
+                }
             } else {
                 paintOptions(answers);
                 paintTimer(answers);
@@ -616,6 +635,7 @@
             stage.append(layout);
             if (phase === 'question_media') {
                 addActions(controls, button('Продолжить без медиа', () => act(path + 'media/finish/')));
+                return;
             } else if (phase === 'question_open') {
                 addActions(controls, button('Закрыть вопрос', () => confirmAction('Закрыть приём ответов?',
                     () => act(path + 'close/')), 'btn-danger'));
@@ -674,28 +694,29 @@
         stage.append(form);
     }
 
-    function appendFact(parent, data) {
-        if (!data.fact && !data.media_fact_url) return;
-        const fact = element('aside', undefined, 'play-fact');
-        fact.append(element('h3', 'Любопытный факт', 'play-fact-title'));
-        if (data.fact) fact.append(element('p', data.fact));
-        if (data.media_fact_url) {
-            const preview = element('div', undefined, 'question-media-preview');
-            const kind = data.media_fact_kind;
-            const file = element(kind === 'image' ? 'img' : kind === 'audio' ? 'audio' : 'video');
-            if (kind === 'image') {
-                file.alt = 'Фото к факту';
-            } else {
-                file.controls = true;
-                file.playsInline = true;
-                file.preload = 'metadata';
-                file.setAttribute('aria-label', kind === 'audio' ? 'Аудио к факту' : 'Видео к факту');
-            }
-            file.src = data.media_fact_url;
-            preview.append(file);
-            fact.append(preview);
+    function showFactMedia(question) {
+        const image = question.media_fact_kind === 'image';
+        const file = element(image ? 'img' : question.media_fact_kind);
+        const back = button('В комнату', () => {
+            reviewedFact = question.id;
+            render();
+        }, 'btn-primary btn-lg');
+        back.hidden = !image;
+        if (image) {
+            file.alt = 'Фото к факту';
+        } else {
+            file.controls = true;
+            file.playsInline = true;
+            file.preload = 'metadata';
+            file.setAttribute('aria-label', file.tagName === 'AUDIO' ? 'Аудио к факту' : 'Видео к факту');
+            file.addEventListener('ended', () => { back.hidden = false; });
         }
-        parent.append(fact);
+        file.addEventListener('error', () => {
+            file.replaceWith(element('p', 'Не удалось загрузить медиа факта.'));
+            back.hidden = false;
+        });
+        media.append(file, back);
+        file.src = question.media_fact_url;
     }
 
     function paintVerdict() {
@@ -708,8 +729,9 @@
         const title = element('p', verdict.is_skipped ? 'Вопрос пропущен ' : verdict.is_correct ? 'Верно! ' : 'Неверно ', 'verdict-title');
         title.append(element('span', `+${verdict.points_awarded}`, 'verdict-points'));
         panel.append(icon, title);
-        stage.append(panel);
-        appendFact(stage, verdict);
+        stage.append(panel, element('p', state.phase === 'question_open'
+            ? 'Ждём ответов остальных игроков.'
+            : 'Смотрите на общий экран. Ждём ведущего.'));
         if (!verdict.is_skipped && pendingAnswerQuestion === state.question.id) {
             pendingAnswerQuestion = null;
             root.classList.add('is-revealed', verdict.is_correct ? 'is-flash-correct' : 'is-flash-wrong');
@@ -849,7 +871,8 @@
         timer = null;
         root.dataset.phase = state.phase;
         if (presentationFooter) {
-            presentationFooter.hidden = !root.classList.contains('is-presenting') || state.phase === 'question_reading';
+            presentationFooter.hidden = !root.classList.contains('is-presenting') ||
+                ['question_reading', 'question_media'].includes(state.phase);
         }
         status.hidden = false;
         status.textContent = phases[state.phase] || 'Быстрая игра';
@@ -862,7 +885,9 @@
         paintMedia();
     }
 
-    function applyState(payload) {
+    function applyState({server_time, ...payload}) {
+        // Время устройства может отличаться на несколько часов.
+        if (server_time) serverOffset = Date.parse(server_time) - performance.now();
         if (revoked) return;
         if (launch && (launch.phase !== payload.phase || launch.round !== payload.round_index || !canLaunch(payload))) {
             cancelLaunch();
@@ -873,6 +898,7 @@
             return;
         }
         if (state?.question?.id !== payload.question?.id) {
+            reviewedFact = null;
             selectedOption = null;
             deadlineRefreshAt = 0;
             clearVerdictAnimation();
@@ -886,26 +912,7 @@
                 scoreValue.textContent = payload.score;
             }
         }
-        // Запрос переноса не должен прерывать воспроизведение медиафакта.
-        if (screen === 'host' && state?.phase === 'question_verdict' &&
-            payload.phase === state.phase && payload.question.id === state.question.id &&
-            JSON.stringify(payload.players) === JSON.stringify(state.players) &&
-            JSON.stringify(payload.question) === JSON.stringify(state.question)) {
-            state = payload;
-            paintRecovery();
-            return;
-        }
-        // При общем вердикте не прерываем уже запущенное видео личного ответа.
-        const keepFact = screen === 'player' && payload.verdict?.media_fact_url &&
-            state?.question?.id === payload.question?.id &&
-            JSON.stringify(state.verdict) === JSON.stringify(payload.verdict) &&
-            stage.querySelector('.play-fact');
         state = payload;
-        if (keepFact) {
-            root.dataset.phase = state.phase;
-            status.textContent = phases[state.phase];
-            return;
-        }
         render();
     }
 

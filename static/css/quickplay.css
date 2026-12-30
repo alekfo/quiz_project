@@ -412,14 +412,40 @@
     height: clamp(12rem, 100dvh - 19rem, 80dvh);
 }
 
-.quickplay-screen[data-screen="host"] .play-fact .question-media-preview :is(img, video) {
-    height: clamp(12rem, 100dvh - 23rem, 68dvh);
-    max-height: none;
+.quickplay-screen[data-screen="host"]:is([data-phase="question_reading"], [data-phase="question_media"]) #quickplay-recovery,
+.quickplay-screen[data-screen="host"][data-phase="question_media"] :is(.quickplay-header, #quickplay-stage),
+.quickplay-screen[data-screen="host"][data-phase="question_media"]:not(.can-skip-media) #quickplay-controls,
+.quickplay-screen.is-fact-view > :is(.quickplay-header, #quickplay-stage, #quickplay-controls, #quickplay-recovery, .quickplay-presentation-footer) {
+    display: none;
 }
 
-.quickplay-correct-answer {
-    margin: 0 0 var(--space-2);
-    overflow-wrap: anywhere;
+.quickplay-screen.is-fact-view #quickplay-media {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    background: var(--color-bg);
+    padding: 0;
+    width: 100%;
+    max-width: none;
+}
+
+.quickplay-screen.is-fact-view #quickplay-media :is(img, video) {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    object-fit: contain;
+}
+
+.quickplay-screen.is-fact-view #quickplay-media audio {
+    width: min(90vw, 42rem);
+}
+
+.quickplay-screen.is-fact-view #quickplay-media button {
+    position: absolute;
+    bottom: 1rem;
+    right: 1rem;
 }
 
 #quickplay-recovery {

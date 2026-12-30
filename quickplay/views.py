@@ -475,25 +475,15 @@ def question_media(request, pk, question_id):
 
 
 @require_safe
-def fact_media(request, question_id, *, pk=None, token=None):
+def fact_media(request, pk, question_id):
+    if not request.user.is_authenticated:
+        raise Http404
     try:
-        if token is None:
-            if not request.user.is_authenticated:
-                raise Http404
-            room = get_host_room(host=request.user, room_id=pk)
-            if room.phase != QuickRoom.Phase.QUESTION_VERDICT:
-                raise Http404
-        else:
-            player = get_player_for_session(
-                invite_token=token, session_binding=request.session.get(f'quickplay_player_{token}'),
-            )
-            room = player.room
-            if room.phase not in (QuickRoom.Phase.QUESTION_OPEN, QuickRoom.Phase.QUESTION_VERDICT):
-                raise Http404
-            if not player.answers.filter(snapshot_question_id=question_id).exists():
-                raise Http404
-    except (QuickRoom.DoesNotExist, QuickPlayer.DoesNotExist, QuizSeries.DoesNotExist) as exc:
+        room = get_host_room(host=request.user, room_id=pk)
+    except (QuickRoom.DoesNotExist, QuizSeries.DoesNotExist) as exc:
         raise Http404 from exc
+    if room.phase != QuickRoom.Phase.QUESTION_VERDICT:
+        raise Http404
     question = current_snapshot_question(room)
     if not question or question['id'] != question_id or not question.get('media_fact_name'):
         raise Http404
@@ -508,7 +498,7 @@ def answer(request, token, question_id):
         return JsonResponse({'errors': form.errors}, status=400)
 
     try:
-        accepted, question = submit_answer(
+        accepted, _ = submit_answer(
             invite_token=token,
             session_binding=request.session.get(f'quickplay_player_{token}'),
             question_id=question_id,
@@ -523,7 +513,7 @@ def answer(request, token, question_id):
     if accepted is None:
         return JsonResponse({'error': 'Время на ответ истекло.'}, status=409)
 
-    payload = answer_verdict(accepted, question=question)
+    payload = answer_verdict(accepted)
     payload['score'] = player_score(
         accepted.player, round_index=accepted.player.room.current_round_index,
     )

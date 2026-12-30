@@ -135,10 +135,10 @@ def serve(root, run_id, *, awards=False):
     from django.urls import reverse
 
     from quiz_project.asgi import application
-    from .fixtures import add_fact_image, make_quickplay
+    from .fixtures import add_quickplay_media, make_quickplay
 
     host, series = make_quickplay()
-    add_fact_image(series)
+    add_quickplay_media(series)
     if awards:
         from .fixtures import make_awards
         make_awards(host)

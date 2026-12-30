@@ -77,6 +77,10 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
 
     step('host-room');
     const host = await open({width: 1280, height: 800, host: true});
+    await host.addInitScript(() => {
+        const now = Date.now;
+        Date.now = () => now() - 3 * 3600 * 1000;
+    });
     const trace = observe(host);
     const preview = new URL(previewPath, origin);
     assert.equal(preview.origin, origin);
@@ -104,6 +108,8 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
         await visible(page.locator('#quickplay[data-phase="question_open"]'));
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
+    const remaining = parseInt(await host.locator('.timer-seconds').textContent(), 10);
+    assert(remaining > 0 && remaining <= trace.states.at(-1).round.time_limit_seconds);
     const option = one.page.getByText(correctText, {exact: true});
     await option.click();
     pass();
@@ -137,10 +143,11 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     step('personal-verdict');
     assert(response.ok());
     const verdict = await response.json();
+    assert(!('fact' in verdict) && !('media_fact_url' in verdict));
     assert(verdict.is_correct && verdict.points_awarded > 0);
     assert.equal(verdict.score, verdict.points_awarded);
     await visible(one.page.locator('.verdict.is-correct'));
-    await one.page.waitForFunction(() => document.querySelector('.play-fact img')?.naturalWidth === 480);
+    assert.equal(await one.page.locator('.play-fact').count(), 0);
     assert.equal(await one.page.locator('#quickplay-score').textContent(), String(verdict.score));
     pass();
 
@@ -150,7 +157,7 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     await until(() => one.trace.states.some(s => s.connection > before &&
         s.verdict?.option_id === verdict.option_id && s.verdict.is_correct && s.score === verdict.score));
     await visible(one.page.locator('.verdict.is-correct'));
-    await one.page.waitForFunction(() => document.querySelector('.play-fact img')?.naturalWidth === 480);
+    assert.equal(await one.page.locator('.play-fact').count(), 0);
     pass();
 
     step('private-state');
@@ -178,20 +185,42 @@ run('quickplay', async ({open, step, pass, origin, editorPath, previewPath, corr
     assert.equal(await restored.locator('#quickplay-score').textContent(), String(verdict.score));
     await button(host, 'Закрыть вопрос').click();
     await button(host, 'Подтвердить').click();
-    await visible(host.locator('.quickplay-correct-answer'));
-    await visible(host.locator('.play-fact img'));
-    assert.equal(await host.locator('#quickplay-prompt:visible, #quickplay-media:visible, .quickplay-options').count(), 0);
+    await host.waitForFunction(() => document.querySelector('.is-fact-view #quickplay-media img')?.naturalWidth === 480);
+    assert.equal(await host.locator('.quickplay-correct-answer, .play-fact:visible, #quickplay-stage:visible').count(), 0);
+    await visible(restored.locator('.verdict.is-correct'));
+    for (const page of [restored, two.page]) assert.equal(await page.locator('.play-fact').count(), 0);
     await host.evaluate(async () => {
         const root = document.querySelector('#quickplay');
         if (!document.fullscreenElement) await root.requestFullscreen();
         const video = document.createElement('video');
-        root.querySelector('.play-fact').append(video);
+        root.querySelector('#quickplay-media').append(video);
         await video.requestFullscreen();
     });
     await host.waitForFunction(() => document.fullscreenElement?.tagName === 'VIDEO');
     await host.evaluate(() => document.exitFullscreen());
     await host.waitForFunction(() => document.fullscreenElement?.id === 'quickplay');
-    assert(await host.locator('#quickplay.is-presenting .play-fact video').count());
+    assert(await host.locator('#quickplay.is-presenting #quickplay-media video').count());
+    await button(host, 'В комнату').click();
+    await visible(host.getByText('Факт только для ведущего'));
+    await visible(button(host, 'Далее'));
+    await visible(qr);
+    assert.equal(await host.locator('.quickplay-correct-answer, #quickplay-media:visible, .quickplay-options').count(), 0);
+    pass();
+
+    step('media-playback');
+    await button(host, 'Далее').click();
+    await visible(host.locator('[data-phase="question_media"] #quickplay-media audio'));
+    assert.equal(await host.locator('.quickplay-header:visible, #quickplay-recovery:visible, #quickplay-controls:visible').count(), 0);
+    await visible(button(host, 'Закрыть вопрос'));
+    await button(host, 'Закрыть вопрос').click();
+    await button(host, 'Подтвердить').click();
+    const audio = host.locator('.is-fact-view #quickplay-media audio');
+    await visible(audio);
+    assert(await audio.evaluate(node => node.paused));
+    assert.equal(await button(host, 'В комнату').count(), 0);
+    await audio.evaluate(node => node.play());
+    await button(host, 'В комнату').click();
+    await visible(button(host, 'Далее'));
     for (const record of [trace, one.trace, two.trace]) assert(!record.invalid);
     pass();
 });

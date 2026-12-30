@@ -91,7 +91,9 @@ class QuickplaySocketTests(TransactionTestCase):
                 )
                 self.assertTrue(await second.receive_nothing())
                 await second.send_to(text_data='refresh')
-                self.assertEqual(await self.state(second), other)
+                refreshed = await self.state(second)
+                self.assertNotEqual(refreshed.pop('server_time'), other.pop('server_time'))
+                self.assertEqual(refreshed, other)
                 self.assertNotIn('verdict', other)
             async with self.socket(self.first, self.guest_path) as restored:
                 state = await self.state(restored)
